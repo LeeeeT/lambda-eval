@@ -35,30 +35,85 @@ def lookupCBinder (l : NodeId) (cs : List (Nat × Bool)) :
     if l' == l && (csLam.map Prod.snd).isSuffixOf (cs.map Prod.snd) then some csLam
     else lookupCBinder l cs rest
 
-theorem lookupBinder_some_imp_mem {l : NodeId} {bs : List Bool}
+theorem lookupBinderExact_some_imp_mem {l : NodeId} {bs : List Bool}
     {binders : List (NodeId × List Bool)} {k idx : Nat}
-    (h : lookupBinder l bs binders k = some idx) :
+    (h : lookupBinderExact l bs binders k = some idx) :
     l ∈ binders.map Prod.fst := by
   induction binders generalizing k with
-  | nil => simp [lookupBinder] at h
+  | nil => simp [lookupBinderExact] at h
   | cons hd tl ih =>
     rcases hd with ⟨l', bsLam⟩
-    simp only [lookupBinder] at h
+    simp only [lookupBinderExact] at h
     split at h
     · rename_i hc
       simp only [Bool.and_eq_true, beq_iff_eq] at hc
       simp [hc.1]
     · exact List.mem_cons_of_mem l' (ih h)
 
-theorem lookupBinder_eraseBinders_imp_cbinder {l : NodeId} {cs : List (Nat × Bool)}
+theorem lookupBinderSuffix_some_imp_mem {l : NodeId} {bs : List Bool}
+    {binders : List (NodeId × List Bool)} {k idx : Nat}
+    (h : lookupBinderSuffix l bs binders k = some idx) :
+    l ∈ binders.map Prod.fst := by
+  induction binders generalizing k with
+  | nil => simp [lookupBinderSuffix] at h
+  | cons hd tl ih =>
+    rcases hd with ⟨l', bsLam⟩
+    simp only [lookupBinderSuffix] at h
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      simp [hc.1]
+    · exact List.mem_cons_of_mem l' (ih h)
+
+theorem lookupBinder_some_imp_mem {l : NodeId} {bs : List Bool}
+    {binders : List (NodeId × List Bool)} {k idx : Nat}
+    (h : lookupBinder l bs binders k = some idx) :
+    l ∈ binders.map Prod.fst := by
+  unfold lookupBinder at h
+  cases he : lookupBinderExact l bs binders k with
+  | some k' => exact lookupBinderExact_some_imp_mem he
+  | none => rw [he] at h; exact lookupBinderSuffix_some_imp_mem h
+
+theorem lookupBinderExact_eraseBinders_imp_cbinder {l : NodeId} {cs : List (Nat × Bool)}
     {cb : List (NodeId × List (Nat × Bool))} {k idx : Nat}
-    (h : lookupBinder l (cs.map Prod.snd) (eraseBinders cb) k = some idx) :
+    (h : lookupBinderExact l (cs.map Prod.snd) (eraseBinders cb) k = some idx) :
     ∃ csLam, lookupCBinder l cs cb = some csLam ∧ l ∈ cb.map Prod.fst := by
   induction cb generalizing k with
-  | nil => simp [eraseBinders, lookupBinder] at h
+  | nil => simp [eraseBinders, lookupBinderExact] at h
   | cons hd tl ih =>
     rcases hd with ⟨l', csLam⟩
-    simp only [eraseBinders, List.map_cons, lookupBinder] at h
+    simp only [eraseBinders, List.map_cons, lookupBinderExact] at h
+    simp only [lookupCBinder, List.map_cons, List.mem_cons]
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      have hsuf : (csLam.map Prod.snd).isSuffixOf (cs.map Prod.snd) = true := by
+        rw [hc.2]; simp [List.isSuffixOf]
+      have h1 : (l' == l && (csLam.map Prod.snd).isSuffixOf (cs.map Prod.snd)) = true := by
+        simp [hc.1, hsuf]
+      simp only [h1, ↓reduceIte]
+      exact ⟨csLam, rfl, Or.inl hc.1.symm⟩
+    · by_cases h1 : (l' == l && (csLam.map Prod.snd).isSuffixOf (cs.map Prod.snd)) = true
+      · simp only [h1, ↓reduceIte]
+        simp only [Bool.and_eq_true, beq_iff_eq] at h1
+        exact ⟨csLam, rfl, Or.inl h1.1.symm⟩
+      · have hf : (l' == l && (csLam.map Prod.snd).isSuffixOf (cs.map Prod.snd)) = false := by
+          cases hv : (l' == l && (csLam.map Prod.snd).isSuffixOf (cs.map Prod.snd))
+          · rfl
+          · exact absurd hv h1
+        simp only [hf, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨csL, hlu, hmem⟩ := ih h
+        exact ⟨csL, hlu, Or.inr hmem⟩
+
+theorem lookupBinderSuffix_eraseBinders_imp_cbinder {l : NodeId} {cs : List (Nat × Bool)}
+    {cb : List (NodeId × List (Nat × Bool))} {k idx : Nat}
+    (h : lookupBinderSuffix l (cs.map Prod.snd) (eraseBinders cb) k = some idx) :
+    ∃ csLam, lookupCBinder l cs cb = some csLam ∧ l ∈ cb.map Prod.fst := by
+  induction cb generalizing k with
+  | nil => simp [eraseBinders, lookupBinderSuffix] at h
+  | cons hd tl ih =>
+    rcases hd with ⟨l', csLam⟩
+    simp only [eraseBinders, List.map_cons, lookupBinderSuffix] at h
     simp only [lookupCBinder, List.map_cons, List.mem_cons]
     split at h
     · rename_i hc
@@ -74,6 +129,15 @@ theorem lookupBinder_eraseBinders_imp_cbinder {l : NodeId} {cs : List (Nat × Bo
       simp only [h1, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨csL, hlu, hmem⟩ := ih h
       exact ⟨csL, hlu, Or.inr hmem⟩
+
+theorem lookupBinder_eraseBinders_imp_cbinder {l : NodeId} {cs : List (Nat × Bool)}
+    {cb : List (NodeId × List (Nat × Bool))} {k idx : Nat}
+    (h : lookupBinder l (cs.map Prod.snd) (eraseBinders cb) k = some idx) :
+    ∃ csLam, lookupCBinder l cs cb = some csLam ∧ l ∈ cb.map Prod.fst := by
+  unfold lookupBinder at h
+  cases he : lookupBinderExact l (cs.map Prod.snd) (eraseBinders cb) k with
+  | some k' => exact lookupBinderExact_eraseBinders_imp_cbinder he
+  | none => rw [he] at h; exact lookupBinderSuffix_eraseBinders_imp_cbinder h
 
 /-- Relative reachability along the colored readback tree from `(e₀, acc₀, cs₀, cb₀, inFn₀)`. -/
 inductive RBSub (g : Net) (color : NodeId → Nat) (wlab : Endpoint → Label)
@@ -191,7 +255,7 @@ structure EAL1State (g : Net) (K : Nat) (d dp : NodeId → Bool) (ty : Endpoint 
   d1_exact : ∀ l acc cs cb inFn,
       g.kindOf l = .lam → dp l = true →
       RBReach g color wlab ⟨l, .aux1⟩ acc cs cb inFn →
-      cb.lookup l = some cs
+      (l, cs) ∈ cb
   d1_conf : ∀ l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn,
       g.kindOf l = .lam → dp l = true →
       RBReach g color wlab ⟨l, .prin⟩ acc₀ cs₀ cb₀ inFn₀ →
@@ -1755,9 +1819,10 @@ theorem wireFanTree_fanChain {g gF : Net} {wlab wlabF : Endpoint → Label}
 private theorem isSuffixOf_nil_left (l : List Bool) : ([] : List Bool).isSuffixOf l = true := by
   simp [List.isSuffixOf]
 
-private theorem lookupBinder_nil_of_nodup {bs : List NodeId} (hnd : bs.Nodup) :
+private theorem lookupBinderExact_nil_of_nodup {bs : List NodeId} (hnd : bs.Nodup) :
     ∀ {n k : Nat} (hn : n < bs.length) (st : List Bool),
-      lookupBinder bs[n] st (bs.map fun l => (l, [])) k = some (k + n) := by
+      lookupBinderExact bs[n] st (bs.map fun l => (l, [])) k =
+        if st = [] then some (k + n) else none := by
   induction bs with
   | nil => intro n _ hn; simp at hn
   | cons b tl ih =>
@@ -1765,15 +1830,60 @@ private theorem lookupBinder_nil_of_nodup {bs : List NodeId} (hnd : bs.Nodup) :
     have hnd_c := List.nodup_cons.mp hnd
     cases n with
     | zero =>
-      simp only [List.getElem_cons_zero, List.map_cons, lookupBinder, beq_self_eq_true, Bool.true_and,
-        isSuffixOf_nil_left, ↓reduceIte, Nat.add_zero]
+      simp only [List.getElem_cons_zero, List.map_cons, lookupBinderExact, beq_self_eq_true,
+        Bool.true_and, Nat.add_zero]
+      by_cases hst : st = []
+      · subst hst; simp
+      · have hne : (([] : List Bool) == st) = false := by
+          cases st with
+          | nil => exact absurd rfl hst
+          | cons _ _ => rfl
+        simp only [hne, Bool.false_eq_true, ↓reduceIte, hst]
+        clear hne
+        have hnot : b ∉ tl := hnd_c.1
+        clear hnd hnd_c ih hn hst
+        induction tl generalizing k with
+        | nil => rfl
+        | cons x xs ih2 =>
+          simp only [List.mem_cons, not_or] at hnot
+          simp only [List.map_cons, lookupBinderExact, beq_false_of_ne (Ne.symm hnot.1),
+            Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+          exact ih2 (k := k + 1) hnot.2
     | succ n' =>
       have hn' : n' < tl.length := by simpa using hn
-      simp only [List.getElem_cons_succ, List.map_cons, lookupBinder]
+      simp only [List.getElem_cons_succ, List.map_cons, lookupBinderExact]
       have hne : b ≠ tl[n'] := fun h => hnd_c.1 (h ▸ List.getElem_mem hn')
       simp only [beq_false_of_ne hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       have hrec := ih hnd_c.2 (n := n') (k := k + 1) hn' st
       rwa [show k + 1 + n' = k + (n' + 1) by omega] at hrec
+
+private theorem lookupBinderSuffix_nil_of_nodup {bs : List NodeId} (hnd : bs.Nodup) :
+    ∀ {n k : Nat} (hn : n < bs.length) (st : List Bool),
+      lookupBinderSuffix bs[n] st (bs.map fun l => (l, [])) k = some (k + n) := by
+  induction bs with
+  | nil => intro n _ hn; simp at hn
+  | cons b tl ih =>
+    intro n k hn st
+    have hnd_c := List.nodup_cons.mp hnd
+    cases n with
+    | zero =>
+      simp only [List.getElem_cons_zero, List.map_cons, lookupBinderSuffix, beq_self_eq_true,
+        Bool.true_and, isSuffixOf_nil_left, ↓reduceIte, Nat.add_zero]
+    | succ n' =>
+      have hn' : n' < tl.length := by simpa using hn
+      simp only [List.getElem_cons_succ, List.map_cons, lookupBinderSuffix]
+      have hne : b ≠ tl[n'] := fun h => hnd_c.1 (h ▸ List.getElem_mem hn')
+      simp only [beq_false_of_ne hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      have hrec := ih hnd_c.2 (n := n') (k := k + 1) hn' st
+      rwa [show k + 1 + n' = k + (n' + 1) by omega] at hrec
+
+private theorem lookupBinder_nil_of_nodup {bs : List NodeId} (hnd : bs.Nodup) :
+    ∀ {n k : Nat} (hn : n < bs.length) (st : List Bool),
+      lookupBinder bs[n] st (bs.map fun l => (l, [])) k = some (k + n) := by
+  intro n k hn st
+  simp only [lookupBinder, lookupBinderExact_nil_of_nodup hnd hn st,
+    lookupBinderSuffix_nil_of_nodup hnd hn st]
+  by_cases hst : st = [] <;> simp [hst]
 
 private theorem addOcc_getElem?_same {n : Nat} {parent : Endpoint} {occs : List (List Endpoint)}
     (hn : n < occs.length) :
@@ -2732,7 +2842,9 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
     cases hrb' with
     | lam_var _ _ hlu =>
       have ⟨_, _, hmem⟩ := lookupBinder_eraseBinders_imp_cbinder hlu
-      rw [hcs_nil]; exact lookup_eq_some_nil hmem hcb
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem
+      have hpn : p.2 = [] := hcb p hp
+      rw [hcs_nil, ← hpn]; exact hp
     | lam_prin _ hp2 _ => cases hp2
     | _ => simp_all
   · -- `d1_conf`

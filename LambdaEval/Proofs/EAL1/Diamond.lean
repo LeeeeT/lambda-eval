@@ -171,18 +171,18 @@ theorem isActivePair_fwd {g₁ g₂ : Net} (h₁ : g₁.WellFormed) (iso : NetIs
     rw [iso.kind_fwd u hu_lt hku_ne, iso.kind_fwd v hv_lt hkv_ne]
     cases hk1 : g₁.kindOf u <;> cases hk2 : g₁.kindOf v <;> simp [hk1, hk2] at hsome ⊢
 
-theorem lookupBinder_map {g₁ g₂ : Net} (iso : NetIso g₁ g₂)
+theorem lookupBinderExact_map {g₁ g₂ : Net} (iso : NetIso g₁ g₂)
     (l : NodeId) (hl : l < g₁.nodes.length) (hkl : g₁.kindOf l ≠ .dead) (bs : List Bool) :
     ∀ (binders : List (NodeId × List Bool)) (idx : Nat),
       (∀ p ∈ binders, p.1 < g₁.nodes.length ∧ g₁.kindOf p.1 ≠ .dead) →
-      lookupBinder (iso.fwd l) bs (binders.map fun p => (iso.fwd p.1, p.2)) idx =
-        lookupBinder l bs binders idx
+      lookupBinderExact (iso.fwd l) bs (binders.map fun p => (iso.fwd p.1, p.2)) idx =
+        lookupBinderExact l bs binders idx
   | [], _, _ => rfl
   | (b, bbs) :: rest, idx, hB => by
     have hb := hB (b, bbs) (List.Mem.head _)
     have hrest : ∀ p ∈ rest, p.1 < g₁.nodes.length ∧ g₁.kindOf p.1 ≠ .dead :=
       fun p hp => hB p (List.Mem.tail _ hp)
-    simp only [List.map_cons, lookupBinder]
+    simp only [List.map_cons, lookupBinderExact]
     have hbeq : (iso.fwd b == iso.fwd l) = (b == l) := by
       cases hbl : (b == l)
       · simp only [beq_eq_false_iff_ne] at hbl ⊢
@@ -191,7 +191,38 @@ theorem lookupBinder_map {g₁ g₂ : Net} (iso : NetIso g₁ g₂)
     rw [hbeq]
     split
     · rfl
-    · exact lookupBinder_map iso l hl hkl bs rest (idx + 1) hrest
+    · exact lookupBinderExact_map iso l hl hkl bs rest (idx + 1) hrest
+
+theorem lookupBinderSuffix_map {g₁ g₂ : Net} (iso : NetIso g₁ g₂)
+    (l : NodeId) (hl : l < g₁.nodes.length) (hkl : g₁.kindOf l ≠ .dead) (bs : List Bool) :
+    ∀ (binders : List (NodeId × List Bool)) (idx : Nat),
+      (∀ p ∈ binders, p.1 < g₁.nodes.length ∧ g₁.kindOf p.1 ≠ .dead) →
+      lookupBinderSuffix (iso.fwd l) bs (binders.map fun p => (iso.fwd p.1, p.2)) idx =
+        lookupBinderSuffix l bs binders idx
+  | [], _, _ => rfl
+  | (b, bbs) :: rest, idx, hB => by
+    have hb := hB (b, bbs) (List.Mem.head _)
+    have hrest : ∀ p ∈ rest, p.1 < g₁.nodes.length ∧ g₁.kindOf p.1 ≠ .dead :=
+      fun p hp => hB p (List.Mem.tail _ hp)
+    simp only [List.map_cons, lookupBinderSuffix]
+    have hbeq : (iso.fwd b == iso.fwd l) = (b == l) := by
+      cases hbl : (b == l)
+      · simp only [beq_eq_false_iff_ne] at hbl ⊢
+        exact fun heq => hbl (iso.fwd_inj hb.1 hb.2 hl hkl heq)
+      · simp only [beq_iff_eq] at hbl ⊢; rw [hbl]
+    rw [hbeq]
+    split
+    · rfl
+    · exact lookupBinderSuffix_map iso l hl hkl bs rest (idx + 1) hrest
+
+theorem lookupBinder_map {g₁ g₂ : Net} (iso : NetIso g₁ g₂)
+    (l : NodeId) (hl : l < g₁.nodes.length) (hkl : g₁.kindOf l ≠ .dead) (bs : List Bool)
+    (binders : List (NodeId × List Bool)) (idx : Nat)
+    (hB : ∀ p ∈ binders, p.1 < g₁.nodes.length ∧ g₁.kindOf p.1 ≠ .dead) :
+    lookupBinder (iso.fwd l) bs (binders.map fun p => (iso.fwd p.1, p.2)) idx =
+      lookupBinder l bs binders idx := by
+  simp only [lookupBinder, lookupBinderExact_map iso l hl hkl bs binders idx hB,
+    lookupBinderSuffix_map iso l hl hkl bs binders idx hB]
 
 theorem readbackAux_eq {g₁ g₂ : Net} (h₁ : g₁.WellFormed) (iso : NetIso g₁ g₂) :
     ∀ (fuel : Nat) (e : Endpoint) (bs : List Bool) (binders : List (NodeId × List Bool)),

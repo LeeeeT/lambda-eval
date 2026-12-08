@@ -1147,7 +1147,7 @@ theorem lam_lt (c : Ctx g d dp ty f a) {l' : NodeId} (hk : (g.stepFanApp f a).ki
 theorem f_d1_exact (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wlab u Done) :
     ∀ l' acc cs cb inFn, (g.stepFanApp f a).kindOf l' = .lam → isDepth1Commute g dp l' = true →
       RBReach (g.stepFanApp f a) (colorFL g color f) (wlabFA g wlab f a) ⟨l', .aux1⟩ acc cs cb inFn →
-      cb.lookup l' = some cs := by
+      (l', cs) ∈ cb := by
   intro l' acc cs cb inFn hk hdp hR
   have hlt := lam_lt c hk
   obtain ⟨e, acc₀, cs₀, cb₀, inFn₀, hrel, hRo⟩ := reach_rev c hs.wlab_symm hR

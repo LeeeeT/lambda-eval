@@ -408,13 +408,28 @@ def reduceNeeded (g : Net) : Nat → Nat → Net
       | none => g
       | some g' => reduceNeeded g' steps walkFuel
 
-/-- Look up the de Bruijn index of binder `(lamId, bs)` in the binder stack:
-matches the innermost enclosing `(l, bs_lam)` with `l = lamId` and `bs_lam` a suffix of `bs`. -/
-def lookupBinder (lamId : NodeId) (bs : List Bool) : List (NodeId × List Bool) → Nat → Option Nat
+/-- Look up the innermost enclosing binder `(l, bsLam)` matching `lamId` with exact stack `bs`. -/
+def lookupBinderExact (lamId : NodeId) (bs : List Bool) : List (NodeId × List Bool) → Nat → Option Nat
+  | [], _ => none
+  | (l, bsLam) :: rest, idx =>
+    if l == lamId && bsLam == bs then some idx
+    else lookupBinderExact lamId bs rest (idx + 1)
+
+/-- Look up the innermost enclosing binder `(l, bsLam)` matching `lamId` with `bsLam` a suffix of `bs`. -/
+def lookupBinderSuffix (lamId : NodeId) (bs : List Bool) : List (NodeId × List Bool) → Nat → Option Nat
   | [], _ => none
   | (l, bsLam) :: rest, idx =>
     if l == lamId && bsLam.isSuffixOf bs then some idx
-    else lookupBinder lamId bs rest (idx + 1)
+    else lookupBinderSuffix lamId bs rest (idx + 1)
+
+/-- Look up the de Bruijn index of binder `(lamId, bs)` in the binder stack:
+prefers an exact stack match (for shared depth-1 binders), falling back to a suffix match
+(for depth-0 binders whose variable is used inside a depth-1 box). -/
+def lookupBinder (lamId : NodeId) (bs : List Bool) (binders : List (NodeId × List Bool))
+    (idx : Nat) : Option Nat :=
+  match lookupBinderExact lamId bs binders idx with
+  | some k => some k
+  | none => lookupBinderSuffix lamId bs binders idx
 
 /-- Read back a λ-term from endpoint `e` with fan branch stack `bs` and binder stack `binders`. -/
 def readbackAux (g : Net) :

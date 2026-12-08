@@ -135,56 +135,132 @@ theorem lookup_mapCB_l {N : Nat} {l : NodeId} {c : Nat} {b : Bool} {s : List (Na
       simp only [List.lookup, beq_false_of_ne hne]
       exact lookup_mapCB_l cb (fun p hp => hlt p (by simp [hp])) h
 
-/-- Erased binder stacks: lookups for a `λ` other than `l`, `N`, `N+1` are unchanged. -/
-theorem lookupBinder_mapCB_other {N : Nat} {l n : NodeId} (hnl : n ≠ l) (hN0 : n ≠ N)
+/-- Erased binder stacks: exact lookups for a `λ` other than `l`, `N`, `N+1` are unchanged. -/
+theorem lookupBinderExact_mapCB_other {N : Nat} {l n : NodeId} (hnl : n ≠ l) (hN0 : n ≠ N)
     (hN1 : n ≠ N + 1) (bs : List Bool) :
     ∀ (cb : List (NodeId × List (Nat × Bool))) (k : Nat),
-      lookupBinder n bs (eraseBinders (mapCB N l cb)) k = lookupBinder n bs (eraseBinders cb) k
+      lookupBinderExact n bs (eraseBinders (mapCB N l cb)) k =
+        lookupBinderExact n bs (eraseBinders cb) k
   | [], _ => rfl
   | (m, s) :: cb, k => by
-    have hrec := lookupBinder_mapCB_other hnl hN0 hN1 bs cb (k + 1)
+    have hrec := lookupBinderExact_mapCB_other hnl hN0 hN1 bs cb (k + 1)
     by_cases hm : m = l
     · subst hm
       cases s with
       | nil =>
-        simp only [mapCB_cons, mapE, ↓reduceIte, eraseBinders, List.map_cons, lookupBinder]
+        simp only [mapCB_cons, mapE, ↓reduceIte, eraseBinders, List.map_cons, lookupBinderExact]
         simp only [eraseBinders] at hrec
         simp [beq_false_of_ne (Ne.symm hnl), hrec]
       | cons hd s =>
         obtain ⟨c, b⟩ := hd
         rw [mapCB_cons, mapE_l]
         have h1 : N + bn b ≠ n := by cases b <;> simp [bn] <;> nomega
-        simp only [eraseBinders, List.map_cons, lookupBinder, beq_false_of_ne h1,
+        simp only [eraseBinders, List.map_cons, lookupBinderExact, beq_false_of_ne h1,
           beq_false_of_ne (Ne.symm hnl), Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         simpa only [eraseBinders] using hrec
     · rw [mapCB_cons, mapE_ne s hm]
-      simp only [eraseBinders, List.map_cons, lookupBinder]
+      simp only [eraseBinders, List.map_cons, lookupBinderExact]
       simp only [eraseBinders] at hrec
       rw [hrec]
 
-/-- Erased binder stacks: the lookup of `l` with branch `b` on top becomes the lookup of copy
-`N + bn b`, provided the first `l`-entry is exactly the current stack. -/
-theorem lookupBinder_mapCB_l {N : Nat} {l : NodeId} {c : Nat} {b : Bool} {s : List (Nat × Bool)} :
-    ∀ (cb : List (NodeId × List (Nat × Bool))) (k : Nat), (∀ p ∈ cb, p.1 < N) →
-      cb.lookup l = some ((c, b) :: s) →
-      lookupBinder (N + bn b) (s.map Prod.snd) (eraseBinders (mapCB N l cb)) k =
-        lookupBinder l (b :: s.map Prod.snd) (eraseBinders cb) k
-  | [], _, _, h => by simp [List.lookup] at h
-  | (m, t) :: cb, k, hlt, h => by
-    have hmN : m < N := hlt (m, t) (by simp)
-    by_cases hm : l = m
+/-- Erased binder stacks: suffix lookups for a `λ` other than `l`, `N`, `N+1` are unchanged. -/
+theorem lookupBinderSuffix_mapCB_other {N : Nat} {l n : NodeId} (hnl : n ≠ l) (hN0 : n ≠ N)
+    (hN1 : n ≠ N + 1) (bs : List Bool) :
+    ∀ (cb : List (NodeId × List (Nat × Bool))) (k : Nat),
+      lookupBinderSuffix n bs (eraseBinders (mapCB N l cb)) k =
+        lookupBinderSuffix n bs (eraseBinders cb) k
+  | [], _ => rfl
+  | (m, s) :: cb, k => by
+    have hrec := lookupBinderSuffix_mapCB_other hnl hN0 hN1 bs cb (k + 1)
+    by_cases hm : m = l
     · subst hm
-      simp only [List.lookup, beq_self_eq_true, Option.some.injEq] at h
-      subst h
+      cases s with
+      | nil =>
+        simp only [mapCB_cons, mapE, ↓reduceIte, eraseBinders, List.map_cons, lookupBinderSuffix]
+        simp only [eraseBinders] at hrec
+        simp [beq_false_of_ne (Ne.symm hnl), hrec]
+      | cons hd s =>
+        obtain ⟨c, b⟩ := hd
+        rw [mapCB_cons, mapE_l]
+        have h1 : N + bn b ≠ n := by cases b <;> simp [bn] <;> nomega
+        simp only [eraseBinders, List.map_cons, lookupBinderSuffix, beq_false_of_ne h1,
+          beq_false_of_ne (Ne.symm hnl), Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        simpa only [eraseBinders] using hrec
+    · rw [mapCB_cons, mapE_ne s hm]
+      simp only [eraseBinders, List.map_cons, lookupBinderSuffix]
+      simp only [eraseBinders] at hrec
+      rw [hrec]
+
+/-- Erased binder stacks: lookups for a `λ` other than `l`, `N`, `N+1` are unchanged. -/
+theorem lookupBinder_mapCB_other {N : Nat} {l n : NodeId} (hnl : n ≠ l) (hN0 : n ≠ N)
+    (hN1 : n ≠ N + 1) (bs : List Bool) (cb : List (NodeId × List (Nat × Bool))) (k : Nat) :
+    lookupBinder n bs (eraseBinders (mapCB N l cb)) k = lookupBinder n bs (eraseBinders cb) k := by
+  simp only [lookupBinder, lookupBinderExact_mapCB_other hnl hN0 hN1 bs cb k,
+    lookupBinderSuffix_mapCB_other hnl hN0 hN1 bs cb k]
+
+theorem lookupBinderExact_isSome_of_mem {l : NodeId} {bs : List Bool} :
+    ∀ {binders : List (NodeId × List Bool)} (k : Nat), (l, bs) ∈ binders →
+      ∃ idx, lookupBinderExact l bs binders k = some idx
+  | [], _, h => by cases h
+  | (m, t) :: rest, k, h => by
+    simp only [lookupBinderExact]
+    by_cases hc : (m == l && t == bs) = true
+    · exact ⟨k, by simp [hc]⟩
+    · have hf : (m == l && t == bs) = false := by
+        cases hv : (m == l && t == bs); rfl; exact absurd hv hc
+      simp only [hf, Bool.false_eq_true, ↓reduceIte]
+      rcases List.mem_cons.mp h with h1 | h2
+      · simp only [Prod.mk.injEq] at h1
+        exact absurd (by simp [h1.1, h1.2]) hc
+      · exact lookupBinderExact_isSome_of_mem (k + 1) h2
+
+theorem lookupBinderExact_mapCB_l {N : Nat} {l : NodeId} {c : Nat} {b : Bool} {s : List (Nat × Bool)} :
+    ∀ (cb : List (NodeId × List (Nat × Bool))) (k : Nat),
+      (∀ p ∈ cb, p.1 < N) →
+      (∀ t, (l, t) ∈ cb → ∃ b' t', t = (c, b') :: t') →
+      lookupBinderExact (N + bn b) (s.map Prod.snd) (eraseBinders (mapCB N l cb)) k =
+        lookupBinderExact l (b :: s.map Prod.snd) (eraseBinders cb) k
+  | [], _, _, _ => rfl
+  | (m, t) :: cb, k, hlt, hall => by
+    have hmN : m < N := hlt (m, t) (by simp)
+    have hrec := lookupBinderExact_mapCB_l (l := l) (c := c) (b := b) (s := s) cb (k + 1)
+      (fun p hp => hlt p (by simp [hp])) (fun t' ht' => hall t' (by simp [ht']))
+    by_cases hm : m = l
+    · subst hm
+      obtain ⟨b', t', rfl⟩ := hall t (by simp)
       rw [mapCB_cons, mapE_l]
-      simp [eraseBinders, lookupBinder]
-    · simp only [List.lookup, beq_false_of_ne hm] at h
-      rw [mapCB_cons, mapE_ne t (Ne.symm hm)]
+      simp only [eraseBinders, List.map_cons, lookupBinderExact]
+      have hcond :
+          ((N + bn b' == N + bn b) && (t'.map Prod.snd == s.map Prod.snd)) =
+          ((m == m) && (b' :: t'.map Prod.snd == b :: s.map Prod.snd)) := by
+        by_cases hbb : b' = b
+        · subst hbb; simp
+        · have hne : N + bn b' ≠ N + bn b := by cases b' <;> cases b <;> simp [bn] at hbb ⊢
+          simp [beq_false_of_ne hne, hbb]
+      rw [hcond]
+      split
+      · rfl
+      · simpa only [eraseBinders] using hrec
+    · rw [mapCB_cons, mapE_ne t hm]
       have hne : m ≠ N + bn b := by nomega
-      simp only [eraseBinders, List.map_cons, lookupBinder, beq_false_of_ne hne,
-        beq_false_of_ne (Ne.symm hm), Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      simpa only [eraseBinders] using lookupBinder_mapCB_l cb (k + 1)
-        (fun p hp => hlt p (by simp [hp])) h
+      simp only [eraseBinders, List.map_cons, lookupBinderExact, beq_false_of_ne hne,
+        beq_false_of_ne hm, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      simpa only [eraseBinders] using hrec
+
+/-- Erased binder stacks: exact lookup of `l` with branch `b` on top becomes lookup of copy
+`N + bn b`, provided `(l, (c, b) :: s) ∈ cb` and every `l`-entry starts with `(c, _)`. -/
+theorem lookupBinder_mapCB_l {N : Nat} {l : NodeId} {c : Nat} {b : Bool} {s : List (Nat × Bool)}
+    (cb : List (NodeId × List (Nat × Bool))) (k : Nat)
+    (hlt : ∀ p ∈ cb, p.1 < N)
+    (hall : ∀ t, (l, t) ∈ cb → ∃ b' t', t = (c, b') :: t')
+    (hmem : (l, (c, b) :: s) ∈ cb) :
+    lookupBinder (N + bn b) (s.map Prod.snd) (eraseBinders (mapCB N l cb)) k =
+      lookupBinder l (b :: s.map Prod.snd) (eraseBinders cb) k := by
+  have heq := lookupBinderExact_mapCB_l (b := b) (s := s) cb k hlt hall
+  have hmem_e : (l, b :: s.map Prod.snd) ∈ eraseBinders cb :=
+    List.mem_map.mpr ⟨(l, (c, b) :: s), hmem, rfl⟩
+  obtain ⟨idx, hidx⟩ := lookupBinderExact_isSome_of_mem k hmem_e
+  simp only [lookupBinder, heq, hidx]
 
 theorem lookupCBinder_mapCB_other {N : Nat} {l n : NodeId} (hnl : n ≠ l) (hN0 : n ≠ N)
     (hN1 : n ≠ N + 1) (cs : List (Nat × Bool)) :
@@ -946,14 +1022,19 @@ theorem forward (c : Ctx g d f l) {K : Nat} {dp : NodeId → Bool} {ty : Endpoin
     · rw [he] at hp; cases hp
     · subst he
       have hd1 := hs.d1_exact l acc cs cb inFn c.hl hdpl hR
-      obtain ⟨_, acc', cb', inFn', hRl, _⟩ := el_global hR l cs (lookup_mem hd1)
+      obtain ⟨_, acc', cb', inFn', hRl, _⟩ := el_global hR l cs hd1
       obtain ⟨b, cs', _, rfl, _, _, _⟩ := lprin_cs c hrb hRl
+      have hall : ∀ t, (l, t) ∈ cb → ∃ b' t', t = (color f, b') :: t' := by
+        intro t ht
+        obtain ⟨_, _, _, _, hRt, _⟩ := el_global hR l t ht
+        obtain ⟨b', t', _, hteq, _, _, _⟩ := lprin_cs c hrb hRt
+        exact ⟨b', t', hteq⟩
       refine LReadbackIn.fan_prin_bp b c.kind_dv rfl (colorFL_new 2) ?_
       dsimp only
       rw [c.get_dv b, wlabFL_int 2 (bp_ne_prin b), List.append_nil]
       refine LReadbackIn.lam_var (c.kind_N b) rfl ?_
       dsimp only
-      rw [lookupBinder_mapCB_l cb 0 (keys_lt c hR) hd1]
+      rw [lookupBinder_mapCB_l cb 0 (keys_lt c hR) hall hd1]
       exact hlook
   | @app e acc cs binders fn ar hk hp hf ha ihf iha =>
     intro cb inFn hbs hR
@@ -1620,7 +1701,7 @@ theorem f_d1_exact (c : Ctx g d f l) (hs : EAL1State g K d dp ty color wlab u Do
     (hdpl : dp l = true) :
     ∀ l' acc cs cb inFn, (g.stepFanLam f l).kindOf l' = .lam → isDepth1Commute g dp l' = true →
       RBReach (g.stepFanLam f l) (colorFL g color f) (wlabFL g wlab f l) ⟨l', .aux1⟩ acc cs cb inFn →
-      cb.lookup l' = some cs := by
+      (l', cs) ∈ cb := by
   intro l' acc cs cb inFn hk hdp hR
   obtain ⟨e, acc₀, cs₀, cb₀, inFn₀, hrel, hRo⟩ := reach_rev c hs.readback hR
   rcases rel_cases hrel with ⟨hlt, h1, h2, rfl, rfl, rfl, rfl, rfl⟩ | ⟨b, he, -⟩ | ⟨he, -⟩ |
@@ -1628,13 +1709,14 @@ theorem f_d1_exact (c : Ctx g d f l) (hs : EAL1State g K d dp ty color wlab u Do
   · dsimp only at hlt h1 h2
     have hk0 : g.kindOf l' = .lam := (c.kind_old hlt h1 h2).symm.trans hk
     have hdp0 : dp l' = true := by rwa [idc_old hlt] at hdp
-    rw [lookup_mapCB_other h2 (by nomega) (by nomega)]
-    exact hs.d1_exact l' _ _ _ _ hk0 hdp0 hRo
+    have hm := hs.d1_exact l' _ _ _ _ hk0 hdp0 hRo
+    exact List.mem_map.mpr ⟨(l', cs), hm, mapE_ne cs h2⟩
   · simp at he
   · simp at he
   · simp only [Endpoint.mk.injEq, and_true] at he
     subst he
-    exact lookup_mapCB_l cb₀ (keys_lt c hRo) (hs.d1_exact l _ _ _ _ c.hl hdpl hRo)
+    have hm := hs.d1_exact l _ _ _ _ c.hl hdpl hRo
+    exact List.mem_map.mpr ⟨(l, (color f, b) :: cs), hm, mapE_l (color f) b cs⟩
   · simp only [Endpoint.mk.injEq] at he
     rw [he.1, c.kind_db] at hk; cases hk
 
@@ -1724,7 +1806,7 @@ theorem no_laux1_base (c : Ctx g d f l) (hs : EAL1State g K d dp ty color wlab u
     {acc cb inFn} (h : RBSub g color wlab s A₀ cs₀ cb₀ inFn₀ ⟨l, .aux1⟩ acc cs₀ cb inFn) :
     False := by
   have hd1 := hs.d1_exact l acc cs₀ cb inFn c.hl hdpl (RBSub.trans hRs h)
-  rcases el_rel h l cs₀ (lookup_mem hd1) with hmem | ⟨acc', cb', inFn', hsub⟩
+  rcases el_rel h l cs₀ hd1 with hmem | ⟨acc', cb', inFn', hsub⟩
   · exact hent _ _ _ _ hmem h
   · exact no_lprin_base c hbal hsne hsub
 
