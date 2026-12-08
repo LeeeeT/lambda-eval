@@ -16,3 +16,5 @@ import LambdaEval.Proofs.EAL1.SimFanLam
 import LambdaEval.Proofs.EAL1.SimFanApp
 import LambdaEval.Proofs.EAL1.SimAppLamBase
 import LambdaEval.Proofs.EAL1.SimAppLam
+import LambdaEval.Proofs.EAL1.FindRedexBound
+import LambdaEval.Proofs.EAL1.Complexity
