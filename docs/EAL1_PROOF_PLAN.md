@@ -97,6 +97,6 @@ We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn L
     6. `Proofs/TM/` + `Proofs/EAL1/Main.lean`: reusable `MemoryMachine → FinTM2` polytime compiler and final `eal1_pos : PolyTimeLambdaEvalOn IsEAL1Typable`.
 - [x] **M3a:** Formalize unlabeled 6-rule interaction net, `termToNet`, `findRedex`, `readback`, and size bounds (`Net.lean`, `NetWF.lean` — builds cleanly, 0 `sorry`s).
 - [x] **M3b:** Prove `Confluence.lean` (Church–Rosser for `BetaStep`), `WellFormed` preservation in `NetStepWF.lean`, and full 6×6 1-step diamond + needed optimality (`stepPair_commute`, `residual_shorten`, `reduceNeeded_of_netSteps`) in `Diamond.lean` — all build cleanly, 0 `sorry`s!
-- [ ] **M4:** Prove `TypedNet.lean` and `Complexity.lean` (`evalTerm` soundness + `O(|t| · (|t| + L + |nf|))` bound).
+- [ ] **M4:** Prove `Labeled.lean` (**done**, 0 `sorry`s: `LParSteps.confluence`, `WellLabeled.step_full`, `lfull_needed_count_le`, `loSize_le_of_lparSteps`), `TypedNet.lean` (ghost `EAL1State` polarity/depth/color/wire-labels + `LReadback` + `Ψ` drop `-1` on `Δ-λ`/`Δ-@` + `LFullStep` on `@-λ` + `FindRedexDepth` bound), and `Complexity.lean` (`evalTerm_eal1_poly`).
 - [ ] **M5:** Build reusable `MemoryMachine → FinTM2` polynomial-time compiler (`Proofs/TM/`).
 - [ ] **M6:** Compile `EAL₁` evaluator to `BinaryTM` and prove `eal1_pos : PolyTimeLambdaEvalOn IsEAL1Typable` (`Proofs/EAL1/Main.lean`), 100% `sorry`-free!
