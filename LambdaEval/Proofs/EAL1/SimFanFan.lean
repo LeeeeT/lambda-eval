@@ -1010,14 +1010,15 @@ theorem EAL1State.stepFanFan {g : Net} {K : Nat} {d dp : NodeId → Bool}
       inside_or_outside := ?_
       fn_lam_unique := ?_
       fn_fan_disjoint := ?_
-      cofan_disjoint := ?_ }
+      cofan_disjoint := ?_
+      fan_no_zero_cycle := ?_ }
   · intro f hk
     obtain ⟨_, _, hk'⟩ := FF.live c (by rw [hk]; decide)
     exact hs.color_lt f (hk'.symm.trans hk)
   · intro l acc cs cb inFn hk hdp hR
     obtain ⟨_, _, hk'⟩ := FF.live c (by rw [hk]; decide)
     exact hs.d1_exact l acc cs cb inFn (hk'.symm.trans hk) hdp (FF.reach_rev c hrb hR).1
-  · intro l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn hk hdp hR h1 hdx h2
+  · intro l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cb inFn hk hdp hR h1 hdx h2
     obtain ⟨hl1, hl2, hk'⟩ := FF.live c (by rw [hk]; decide)
     have hk0 : g.kindOf l = .lam := hk'.symm.trans hk
     have hR0 := (FF.reach_rev c hrb hR).1
@@ -1032,7 +1033,7 @@ theorem EAL1State.stepFanFan {g : Net} {K : Nat} {d dp : NodeId → Bool}
     obtain ⟨hsub1, ox1, ox2⟩ := FF.reverse c hrb (RBSub.trans hR1 hb) o1 o2 h1
     have hRx := RBSub.trans (RBSub.trans hR1 hb) hsub1
     have hsub2 := (FF.reverse c hrb hRx ox1 ox2 h2).1
-    exact hs.d1_conf l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn hk0 hdp hR0
+    exact hs.d1_conf l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cb inFn hk0 hdp hR0
       (RBSub.trans hb hsub1) hdx hsub2
   · intro l acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn hk hdp hR hsub
     obtain ⟨h1, h2, hk'⟩ := FF.live c (by rw [hk]; decide)
@@ -1111,6 +1112,11 @@ theorem EAL1State.stepFanFan {g : Net} {K : Nat} {d dp : NodeId → Bool}
     refine ⟨hne', fun ⟨ht1, ht2⟩ => hnot ⟨?_, ?_⟩⟩
     · simpa only [isLamOrFanPlus, c.kind' t11 t12] using ht1
     · simpa only [isLamOrFanPlus, c.kind' t21 t22] using ht2
+  · intro f' p₁ p₂ acc cs cb inFn cs' hk hd hp1 hp2 hne hR hw
+    obtain ⟨h1, h2, hk'⟩ := FF.live c (by rw [hk]; decide)
+    have hR0 := (FF.reach_rev c hrb hR).1
+    have hw0 := (FF.fw_rev c hrb hR0 h1 h2 hw).1
+    exact hs.fan_no_zero_cycle f' p₁ p₂ acc cs cb inFn cs' (hk'.symm.trans hk) hd hp1 hp2 hne hR0 hw0
 
 end EAL1
 end LambdaEval

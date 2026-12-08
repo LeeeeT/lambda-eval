@@ -256,13 +256,13 @@ structure EAL1State (g : Net) (K : Nat) (d dp : NodeId → Bool) (ty : Endpoint 
       g.kindOf l = .lam → dp l = true →
       RBReach g color wlab ⟨l, .aux1⟩ acc cs cb inFn →
       (l, cs) ∈ cb
-  d1_conf : ∀ l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn,
+  d1_conf : ∀ l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cb inFn,
       g.kindOf l = .lam → dp l = true →
       RBReach g color wlab ⟨l, .prin⟩ acc₀ cs₀ cb₀ inFn₀ →
       RBSub g color wlab (g.get ⟨l, .aux2⟩) (wlab ⟨l, .aux2⟩) cs₀ ((l, cs₀) :: cb₀) false
         x accx csx cbx inFnx →
       dp x.node = false →
-      RBSub g color wlab x accx csx cbx inFnx ⟨l, .aux1⟩ acc cs cb inFn → False
+      RBSub g color wlab x accx csx cbx inFnx ⟨l, .aux1⟩ acc cs₀ cb inFn → False
   d0_balanced_lam : ∀ l acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn,
       g.kindOf l = .lam → dp l = false →
       RBReach g color wlab ⟨l, .prin⟩ acc₀ cs₀ cb₀ inFn₀ →
@@ -303,6 +303,11 @@ structure EAL1State (g : Net) (K : Nat) (d dp : NodeId → Bool) (ty : Endpoint 
       FanWalk g color wlab (g.get ⟨dv, .aux2⟩) cs₂ t₂ suf₂ cs₂' →
       wlab ⟨dv, .aux1⟩ ++ suf₁ = wlab ⟨dv, .aux2⟩ ++ suf₂ →
       t₁ ≠ t₂ ∧ ¬ (isLamOrFanPlus g d t₁ ∧ isLamOrFanPlus g d t₂)
+  fan_no_zero_cycle : ∀ f' p₁ p₂ acc cs cb inFn cs',
+      g.kindOf f' = .fan → d f' = true →
+      p₁ ≠ .prin → p₂ ≠ .prin → p₁ ≠ p₂ →
+      RBReach g color wlab ⟨f', p₁⟩ acc cs cb inFn →
+      FanWalk g color wlab ⟨f', p₁⟩ cs ⟨f', p₂⟩ [] cs' → False
 
 /-- Every `RBSub` step preserves `g.Active e ∧ epPol g d e = true`. -/
 theorem RBSub.active_and_pol_true {g : Net} {d : NodeId → Bool}
@@ -2825,7 +2830,7 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
         ((termToNet t).get ⟨f, .prin⟩).port = .aux1) :=
     fun f hf hk => hw.fan_target f hf hk id
   refine ⟨(termToNet t).nodes.length, fun _ => true, dp, ty, id, termToNetWLab t, termToNet_size_le t, ?_⟩
-  refine ⟨hWF, hpol, hty, ?_, ?_, hrb, LTerm.freshLabel_wellLabeled t, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hWF, hpol, hty, ?_, ?_, hrb, LTerm.freshLabel_wellLabeled t, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- `color_lt`
     intro f hkf
     dsimp only [id]
@@ -2848,7 +2853,7 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
     | lam_prin _ hp2 _ => cases hp2
     | _ => simp_all
   · -- `d1_conf`
-    intro l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn hkl hdp _ h1 hdx h2
+    intro l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cb inFn hkl hdp _ h1 hdx h2
     have hstart := init_d1_or_exited (wlab := termToNetWLab t) hWF hpol hty happ_res hfan_d0 hd1_nf htgt
       (Or.inl hdp) (RBSub.trans (RBSub.lam_prin (e := ⟨l, .prin⟩) (acc := acc₀) (cs := cs₀)
         (cb := cb₀) (inFn := inFn₀) .refl hkl rfl) h1)
@@ -2927,6 +2932,55 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
   · -- `cofan_disjoint`
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd
     cases hd
+  · -- `fan_no_zero_cycle`
+    intro f' p₁ p₂ acc cs cb inFn cs' hkf _ _ _ hne hR hw
+    have hinv : ∀ {e suf cst},
+        FanWalk (termToNet t) id (termToNetWLab t) ⟨f', p₁⟩ cs e suf cst →
+        (e = ⟨f', p₁⟩ ∨
+          ((termToNet t).kindOf e.node = .fan ∧ e.node < f') ∨
+          ((termToNet t).kindOf e.node = .lam ∧ e.port = .aux1)) ∧
+        RBReach (termToNet t) id (termToNetWLab t) e (acc ++ suf) cst cb inFn := by
+      intro e suf cst hwk
+      induction hwk with
+      | nil => exact ⟨Or.inl rfl, by simpa using hR⟩
+      | @aux1 e suf cst _ hke hpe hn ih =>
+        obtain ⟨hi, hRe⟩ := ih
+        have hle : e.node ≤ f' := by
+          rcases hi with rfl | ⟨_, hlt⟩ | ⟨hkl, _⟩
+          · exact Nat.le_refl _
+          · exact Nat.le_of_lt hlt
+          · rw [hkl] at hke; cases hke
+        have hlt_e : e.node < (termToNet t).nodes.length := lt_of_kindOf_ne_dead (by rw [hke]; decide)
+        refine ⟨?_, ?_⟩
+        · rcases htgt e.node hlt_e hke with ⟨hk2, _, hlt2⟩ | ⟨hk2, hp2⟩
+          · exact Or.inr (Or.inl ⟨hk2, Nat.lt_of_lt_of_le hlt2 hle⟩)
+          · exact Or.inr (Or.inr ⟨hk2, hp2⟩)
+        · simpa only [List.append_assoc] using RBSub.fan_aux1 hRe hke hpe hn
+      | @aux2 e suf cst _ hke hpe hn ih =>
+        obtain ⟨hi, hRe⟩ := ih
+        have hle : e.node ≤ f' := by
+          rcases hi with rfl | ⟨_, hlt⟩ | ⟨hkl, _⟩
+          · exact Nat.le_refl _
+          · exact Nat.le_of_lt hlt
+          · rw [hkl] at hke; cases hke
+        have hlt_e : e.node < (termToNet t).nodes.length := lt_of_kindOf_ne_dead (by rw [hke]; decide)
+        refine ⟨?_, ?_⟩
+        · rcases htgt e.node hlt_e hke with ⟨hk2, _, hlt2⟩ | ⟨hk2, hp2⟩
+          · exact Or.inr (Or.inl ⟨hk2, Nat.lt_of_lt_of_le hlt2 hle⟩)
+          · exact Or.inr (Or.inr ⟨hk2, hp2⟩)
+        · simpa only [List.append_assoc] using RBSub.fan_aux2 hRe hke hpe hn
+      | prin_false _ hke hpe _ ih =>
+        exfalso
+        have hp := (RBReach.active_and_pol_true hWF hpol ih.2).2
+        simp [epPol, hke, hpe] at hp
+      | prin_true _ hke hpe _ ih =>
+        exfalso
+        have hp := (RBReach.active_and_pol_true hWF hpol ih.2).2
+        simp [epPol, hke, hpe] at hp
+    rcases (hinv hw).1 with h1 | ⟨_, hlt⟩ | ⟨hkl, _⟩
+    · exact hne (congrArg Endpoint.port h1).symm
+    · exact Nat.lt_irrefl _ hlt
+    · simp only at hkl; rw [hkf] at hkl; cases hkl
 
 end EAL1
 end LambdaEval

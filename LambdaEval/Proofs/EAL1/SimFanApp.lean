@@ -1158,7 +1158,7 @@ theorem f_d1_exact (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wla
   exact hs.d1_exact l' _ _ _ _ hk0 hdp0 hRo
 
 theorem f_d1_conf (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wlab u Done) :
-    ∀ l' acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn,
+    ∀ l' acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cb inFn,
       (g.stepFanApp f a).kindOf l' = .lam → isDepth1Commute g dp l' = true →
       RBReach (g.stepFanApp f a) (colorFL g color f) (wlabFA g wlab f a)
         ⟨l', .prin⟩ acc₀ cs₀ cb₀ inFn₀ →
@@ -1167,8 +1167,8 @@ theorem f_d1_conf (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wlab
         ((l', cs₀) :: cb₀) false x accx csx cbx inFnx →
       isDepth1Commute g dp x.node = false →
       RBSub (g.stepFanApp f a) (colorFL g color f) (wlabFA g wlab f a)
-        x accx csx cbx inFnx ⟨l', .aux1⟩ acc cs cb inFn → False := by
-  intro l' acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn hk hdp hR h1 hdx h2
+        x accx csx cbx inFnx ⟨l', .aux1⟩ acc cs₀ cb inFn → False := by
+  intro l' acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cb inFn hk hdp hR h1 hdx h2
   have hlt := lam_lt c hk
   have hxlt := idc_lt hdx
   have hdx0 : dp x.node = false := by rwa [idc_old hxlt] at hdx
@@ -1192,7 +1192,7 @@ theorem f_d1_conf (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wlab
   obtain ⟨t₂, a₂, s₂, c₂, i₂, hrel₂, hsub₂⟩ :=
     reverse c hs.wlab_symm hRx (Or.inl ⟨.out x1 x2 hxlt, rfl, rfl, rfl⟩) h2
   obtain ⟨-, -, rfl, rfl, rfl, -, rfl⟩ := rel_out hrel₂ hlt
-  exact hs.d1_conf l' _ _ _ _ _ _ _ _ _ _ _ _ _ hk0 hdp0 hRo (RBSub.trans hsub₁ hsubx) hdx0 hsub₂
+  exact hs.d1_conf l' _ _ _ _ _ _ _ _ _ _ _ _ hk0 hdp0 hRo (RBSub.trans hsub₁ hsubx) hdx0 hsub₂
 
 /-- Shared conclusion of `d0_balanced_lam` and `d0_balanced_app`: if `cs = (color f, b) :: cs'`
 at `⟨a, .aux1⟩`, then taking `app_fn` + `fan_prin_bp b` pops `(color f, b)` in `g`, so `hbal`
@@ -1441,6 +1441,63 @@ theorem f_cofan (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wlab u
       · dsimp only at hk1; rw [c.kind_N false] at hk1; cases hk1
     · rw [fdc_db] at hd; cases hd
 
+theorem f_fan_zero (c : Ctx g d dp ty f a) (hs : EAL1State g K d dp ty color wlab u Done) :
+    ∀ f' p₁ p₂ acc cs cb inFn cs',
+      (g.stepFanApp f a).kindOf f' = .fan → fanDirCommute g d f' = true →
+      p₁ ≠ .prin → p₂ ≠ .prin → p₁ ≠ p₂ →
+      RBReach (g.stepFanApp f a) (colorFL g color f) (wlabFA g wlab f a) ⟨f', p₁⟩ acc cs cb inFn →
+      FanWalk (g.stepFanApp f a) (colorFL g color f) (wlabFA g wlab f a)
+        ⟨f', p₁⟩ cs ⟨f', p₂⟩ [] cs' → False := by
+  intro f' p₁ p₂ acc cs cb inFn cs' hk hd hp1 hp2 hne hR hw
+  by_cases hlt : f' < g.nodes.length
+  · obtain ⟨eo, ao, so, cbo, io, hrel, hRo⟩ := reach_rev c hs.wlab_symm hR
+    obtain ⟨o1, o2, rfl, rfl, rfl, -, rfl⟩ := rel_out hrel hlt
+    obtain ⟨tq, sufo, cso, hwk, hlab, hwr⟩ := fw_rev c (.out o1 o2 hlt) hRo hw
+    have h1 : tq = ⟨f', p₂⟩ := by rw [wrel_oldE hwr]; simp [oldE, hlt]
+    subst h1
+    exact hs.fan_no_zero_cycle f' p₁ p₂ _ _ _ _ _ ((c.kind_old hlt o1 o2).symm.trans hk)
+      (by rwa [fdc_old hlt] at hd) hp1 hp2 hne hRo (hlab ▸ hwk)
+  · have hj : f' < g.nodes.length + 4 := by
+      by_contra h'; rw [c.kind_big (by nomega)] at hk; cases hk
+    obtain ⟨j, hj4, rfl⟩ : ∃ j, j < 4 ∧ f' = g.nodes.length + j :=
+      ⟨f' - g.nodes.length, by nomega, by nomega⟩
+    obtain rfl | rfl | rfl | rfl : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 := by nomega
+    · rw [c.kind_new 0 (by decide)] at hk; simp at hk
+    · rw [c.kind_new 1 (by decide)] at hk; simp at hk
+    · rw [fdc_dv] at hd; cases hd
+    · have hne_ep : (⟨g.nodes.length + 3, p₁⟩ : Endpoint) ≠ ⟨g.nodes.length + 3, p₂⟩ :=
+        fun h => hne (congrArg Endpoint.port h)
+      have htar_app : ∀ {p : Port}, p ≠ .prin →
+          (g.stepFanApp f a).kindOf ((g.stepFanApp f a).get ⟨g.nodes.length + 3, p⟩).node = .app := by
+        intro p hp
+        cases p with
+        | prin => exact absurd rfl hp
+        | aux1 =>
+          have h := c.get_int' ⟨3, by decide⟩ .aux1 (by decide) ⟨0, by decide⟩ .aux2 rfl
+          rw [h]; exact c.kind_N false
+        | aux2 =>
+          have h := c.get_int' ⟨3, by decide⟩ .aux2 (by decide) ⟨1, by decide⟩ .aux2 rfl
+          rw [h]; exact c.kind_N true
+      have hnot_from_fan : ∀ {e : Endpoint} {q : Port},
+          (g.stepFanApp f a).kindOf e.node = .fan →
+          (g.stepFanApp f a).get ⟨e.node, q⟩ ≠ ⟨g.nodes.length + 3, p₂⟩ := by
+        intro e q hke hget
+        have heA : (g.stepFanApp f a).Active ⟨e.node, q⟩ :=
+          ⟨c.wf'.active_of_kindOf_ne_dead (by rw [hke]; decide), by rw [hke]; cases q <;> rfl⟩
+        have hsym := c.wf'.symm ⟨e.node, q⟩ heA
+        rw [hget] at hsym
+        have hka := htar_app hp2
+        rw [hsym] at hka
+        dsimp only at hka; rw [hke] at hka; cases hka
+      generalize ht : (⟨g.nodes.length + 3, p₂⟩ : Endpoint) = t at hw
+      generalize hsuf : ([] : Label) = suf at hw
+      cases hw with
+      | nil => exact hne_ep ht.symm
+      | aux1 _ hke _ _ => exact hnot_from_fan hke ht.symm
+      | aux2 _ hke _ _ => exact hnot_from_fan hke ht.symm
+      | prin_false _ hke _ _ => exact hnot_from_fan hke ht.symm
+      | prin_true _ hke _ _ => exact hnot_from_fan hke ht.symm
+
 end Fields
 
 end FA
@@ -1485,7 +1542,8 @@ theorem EAL1State.stepFanApp {g : Net} {K : Nat} {d dp : NodeId → Bool}
       inside_or_outside := FA.f_io c hs
       fn_lam_unique := FA.f_fn_lam c hs
       fn_fan_disjoint := FA.f_fn_fan c hs
-      cofan_disjoint := FA.f_cofan c hs }⟩
+      cofan_disjoint := FA.f_cofan c hs
+      fan_no_zero_cycle := FA.f_fan_zero c hs }⟩
 
 end EAL1
 end LambdaEval
