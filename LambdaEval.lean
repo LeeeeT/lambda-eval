@@ -13,3 +13,4 @@ import LambdaEval.Proofs.EAL1.Compile
 import LambdaEval.Proofs.EAL1.InitState
 import LambdaEval.Proofs.EAL1.SimFanFan
 import LambdaEval.Proofs.EAL1.SimFanLam
+import LambdaEval.Proofs.EAL1.SimFanApp
