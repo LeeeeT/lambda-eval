@@ -9,3 +9,4 @@ import LambdaEval.Proofs.EAL1.NetStepWF
 import LambdaEval.Proofs.EAL1.Diamond
 import LambdaEval.Proofs.EAL1.Labeled
 import LambdaEval.Proofs.EAL1.EAL1Net
+import LambdaEval.Proofs.EAL1.Compile
