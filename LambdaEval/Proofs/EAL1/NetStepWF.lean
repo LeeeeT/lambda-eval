@@ -588,7 +588,7 @@ theorem get_splice4 {g gNew : Net} {o0 o1 o2 o3 n0 n1 n2 n3 : Endpoint}
 
 /-! ### Rules 3 & 4: `stepFanLam` and `stepFanApp` preserve `WellFormed` -/
 
-private def stepCommute (g : Net) (f u : NodeId) (k : NodeKind) : Net :=
+def stepCommute (g : Net) (f u : NodeId) (k : NodeKind) : Net :=
   let g0 := (g.kill f).kill u
   let (g1, u₁) := g0.alloc k
   let (g2, u₂) := g1.alloc k
@@ -600,7 +600,7 @@ private def stepCommute (g : Net) (f u : NodeId) (k : NodeKind) : Net :=
     ⟨f, .aux1⟩ ⟨f, .aux2⟩ ⟨u, .aux1⟩ ⟨u, .aux2⟩
     ⟨u₁, .prin⟩ ⟨u₂, .prin⟩ ⟨d₁, .prin⟩ ⟨d₂, .prin⟩
 
-private theorem stepCommute_wellFormed {g : Net} (h : g.WellFormed) {f u : NodeId} {k : NodeKind}
+theorem stepCommute_wellFormed {g : Net} (h : g.WellFormed) {f u : NodeId} {k : NodeKind}
     (hne : f ≠ u) (hkf : g.kindOf f = .fan) (hku : g.kindOf u = k)
     (hk : k = .lam ∨ k = .app)
     (hfu : g.get ⟨f, .prin⟩ = ⟨u, .prin⟩) :
@@ -1084,10 +1084,10 @@ theorem stepFanApp_wellFormed {g : Net} (h : g.WellFormed) {f a : NodeId}
 /-! ### Rules 1 & 2: `annihilate2`, `stepAppLam`, and `stepFanFan` preserve `WellFormed` -/
 
 /-- The pairing involution on `{p1, p2, q1, q2}` (`p1 ↔ q1`, `p2 ↔ q2`). -/
-private def pairInv (p1 p2 q1 q2 x : Endpoint) : Endpoint :=
+def pairInv (p1 p2 q1 q2 x : Endpoint) : Endpoint :=
   if x = p1 then q1 else if x = q1 then p1 else if x = p2 then q2 else if x = q2 then p2 else x
 
-private lemma resolvePartner_spec {g : Net} (h : g.WellFormed)
+theorem resolvePartner_spec {g : Net} (h : g.WellFormed)
     {p1 p2 q1 q2 : Endpoint}
     (hp1 : g.Active p1) (hp2 : g.Active p2) (hq1 : g.Active q1) (hq2 : g.Active q2)
     (h12 : p1 ≠ p2) (h1q1 : p1 ≠ q1) (h1q2 : p1 ≠ q2)

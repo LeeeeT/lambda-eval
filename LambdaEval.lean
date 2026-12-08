@@ -6,3 +6,4 @@ import LambdaEval.Proofs.EAL1.Defs
 import LambdaEval.Proofs.EAL1.Net
 import LambdaEval.Proofs.EAL1.NetWF
 import LambdaEval.Proofs.EAL1.NetStepWF
+import LambdaEval.Proofs.EAL1.Diamond

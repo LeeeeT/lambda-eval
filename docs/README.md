@@ -24,6 +24,7 @@ All files in `LambdaEval/` (`Defs` + `Proofs`) are kept **100% `sorry`-free**; o
   - `Confluence.lean`: Full Church–Rosser (`BetaSteps.confluence`) and uniqueness of β-normal forms (`normalForm_unique`) via Takahashi parallel reduction (`sorry`-free).
   - `EAL1/Defs.lean`: `HasAffineType` (`EAL₀`), `HasEAL1Type` (`EAL₁`), inclusions `EAL₀ ⊆ EAL₁ ⊆ EAL`, verified `Term.decode`/`decode_encode`, quadratic closed-term encoding length bound, and verified `EAL₁` witnesses (`I`, `K`, `2`, `iterTwo n`).
   - `EAL1/Net.lean`, `EAL1/NetWF.lean`, `EAL1/NetStepWF.lean`: Unlabeled 6-rule interaction net, `termToNet`, needed `findRedex`/`reduceNeeded`, `readback`, `termToNet_wellFormed`, `stepPair_wellFormed` (all 6 rules), `reduceNeeded_wellFormed`, `stepPair_size_le`, and `termToNet_size_le` (`sorry`-free).
+  - `EAL1/Diamond.lean`: `NetIso`, `StepSpec`, full 6×6 1-step diamond property (`stepPair_commute`), `FindRedexRel`/`FindRedexDepth`, residual shortening (`residual_shorten`), needed-normal `readback` invariance (`readback_netSteps_of_findRedex_none`), and needed optimality (`reduceNeeded_of_netSteps`) (`sorry`-free).
 
 ## Fragment Hierarchy & Attack Status
 
