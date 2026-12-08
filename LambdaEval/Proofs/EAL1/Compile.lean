@@ -1131,6 +1131,17 @@ theorem termToNet_pol {t : Term} (hc : t.Closed) : PolNet (termToNet t) (fun _ =
 
 /-! ## Section 3: Partial `EAL₁` Typing & `termToNet_typed` -/
 
+/-- A depth-1 *consumer* (negative) port: `λ` body, `@` function or `@` argument of a depth-1 node. -/
+def D1Neg (g : Net) (dp : NodeId → Bool) (y : Endpoint) : Prop :=
+  dp y.node = true ∧ ((g.kindOf y.node = .lam ∧ y.port = .aux2) ∨
+    (g.kindOf y.node = .app ∧ y.port ≠ .aux1))
+
+theorem not_D1Neg_of_kind {g : Net} {dp : NodeId → Bool} {y : Endpoint}
+    (h : (g.kindOf y.node = .lam ∧ y.port ≠ .aux2) ∨ g.kindOf y.node = .fan ∨
+      (g.kindOf y.node = .app ∧ y.port = .aux1)) : ¬ D1Neg g dp y := by
+  rintro ⟨_, ⟨hk, hp⟩ | ⟨hk, hp⟩⟩ <;> rcases h with ⟨hk', hp'⟩ | hk' | ⟨hk', hp'⟩ <;>
+    simp_all
+
 /-- Partial `EAL₁` typing on wired edges outside `U`, with `fanDir = fun _ => true` and zero depth-1 fans. -/
 structure PartialTyped (g : Net) (dp : NodeId → Bool) (ty : Endpoint → PortType)
     (U : Endpoint → Prop) : Prop where
@@ -1149,6 +1160,8 @@ structure PartialTyped (g : Net) (dp : NodeId → Bool) (ty : Endpoint → PortT
   no_fan_d1 : ∀ f, f < g.nodes.length → g.kindOf f = .fan → dp f = true → False
   d1_lam_no_fan : ∀ l, l < g.nodes.length → g.kindOf l = .lam → dp l = true →
       ¬ U ⟨l, .aux1⟩ → g.kindOf (g.get ⟨l, .aux1⟩).node ≠ .fan
+  app_d0_res : ∀ a, a < g.nodes.length → g.kindOf a = .app → dp a = false →
+      ¬ U ⟨a, .aux1⟩ → ¬ D1Neg g dp (g.get ⟨a, .aux1⟩)
 
 theorem PartialTyped.toEAL1Typed {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
     (h : PartialTyped g dp ty (fun _ => False)) : EAL1Typed g (fun _ => true) dp ty where
@@ -1171,13 +1184,16 @@ theorem PartialTyped.congr {g : Net} {dp : NodeId → Bool} {ty : Endpoint → P
   fan_d0 := h.fan_d0
   no_fan_d1 := h.no_fan_d1
   d1_lam_no_fan l hlt hk hd hnu := h.d1_lam_no_fan l hlt hk hd (fun hu => hnu ((heq _).mp hu))
+  app_d0_res a hlt hk hd hnu := h.app_d0_res a hlt hk hd (fun hu => hnu ((heq _).mp hu))
 
 theorem PartialTyped.wire {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
     {U : Endpoint → Prop} (hWF : g.PartialWF U) (ht : PartialTyped g dp ty U)
     {e₁ e₂ : Endpoint} (hu₁ : U e₁) (hu₂ : U e₂) (hne : e₁ ≠ e₂)
     (hc : (ty e₁).Compat (ty e₂))
     (hnf1 : e₁.port = .aux1 → g.kindOf e₁.node = .lam → dp e₁.node = true → g.kindOf e₂.node ≠ .fan)
-    (hnf2 : e₂.port = .aux1 → g.kindOf e₂.node = .lam → dp e₂.node = true → g.kindOf e₁.node ≠ .fan) :
+    (hnf2 : e₂.port = .aux1 → g.kindOf e₂.node = .lam → dp e₂.node = true → g.kindOf e₁.node ≠ .fan)
+    (hres1 : e₁.port = .aux1 → g.kindOf e₁.node = .app → dp e₁.node = false → ¬ D1Neg g dp e₂)
+    (hres2 : e₂.port = .aux1 → g.kindOf e₂.node = .app → dp e₂.node = false → ¬ D1Neg g dp e₁) :
     PartialTyped (g.wire e₁ e₂) dp ty (fun e => U e ∧ e ≠ e₁ ∧ e ≠ e₂) where
   edge_compat e he hnu := by
     rw [active_wire] at he
@@ -1203,6 +1219,18 @@ theorem PartialTyped.wire {g : Net} {dp : NodeId → Bool} {ty : Endpoint → Po
         exact hnf2 (by rw [← h2]) (by rw [← h2]; exact hk) (by rw [← h2]; exact hd)
       · rw [get_wire_ne g (Ne.symm h1) (Ne.symm h2)]
         exact ht.d1_lam_no_fan l hlt hk hd (fun hu => hnu ⟨hu, h1, h2⟩)
+  app_d0_res a hlt hk hd hnu := by
+    have hD : ∀ y, D1Neg (g.wire e₁ e₂) dp y ↔ D1Neg g dp y := fun y => by
+      simp only [D1Neg, kindOf_wire]
+    rw [wire_length] at hlt; rw [kindOf_wire] at hk; rw [hD]
+    by_cases h1 : (⟨a, .aux1⟩ : Endpoint) = e₁
+    · rw [h1, get_wire_left g (hWF.unwired_active e₁ hu₁).1 hne]
+      exact hres1 (by rw [← h1]) (by rw [← h1]; exact hk) (by rw [← h1]; exact hd)
+    · by_cases h2 : (⟨a, .aux1⟩ : Endpoint) = e₂
+      · rw [h2, get_wire_right g (hWF.unwired_active e₂ hu₂).1]
+        exact hres2 (by rw [← h2]) (by rw [← h2]; exact hk) (by rw [← h2]; exact hd)
+      · rw [get_wire_ne g (Ne.symm h1) (Ne.symm h2)]
+        exact ht.app_d0_res a hlt hk hd (fun hu => hnu ⟨hu, h1, h2⟩)
 
 private theorem PartialTyped.alloc_gen {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
     {U : Endpoint → Prop} (hWF : g.PartialWF U) (ht : PartialTyped g dp ty U)
@@ -1224,7 +1252,7 @@ private theorem PartialTyped.alloc_gen {g : Net} {dp : NodeId → Bool} {ty : En
     simp [ty', Nat.ne_of_lt hlt]
   have hdp_old : ∀ i : NodeId, i < g.nodes.length → dp' i = dp i := fun i hlt => by
     simp [dp', Nat.ne_of_lt hlt]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e he hnu
     have hlt : e.node < g.nodes.length := by
       have h1 := he.1; rw [alloc_length] at h1
@@ -1307,6 +1335,21 @@ private theorem PartialTyped.alloc_gen {g : Net} {dp : NodeId → Bool} {ty : En
     · have heq : l = g.nodes.length := by omega
       subst heq; rw [kindOf_alloc_new] at hk
       exact absurd (Or.inr ⟨rfl, by rw [hk]; rfl⟩) hnu
+  · intro a hi hk hd hnu
+    rw [alloc_length] at hi
+    by_cases hlt : a < g.nodes.length
+    · rw [kindOf_alloc_old g k hlt] at hk; rw [hdp_old a hlt] at hd
+      have hnu_old : ¬ U ⟨a, .aux1⟩ := fun hu => hnu (Or.inl hu)
+      have haA : g.Active ⟨a, .aux1⟩ := ⟨hlt, by simp [hk, NodeKind.hasPort]⟩
+      have ht_act := (hWF.wired_target_active ⟨a, .aux1⟩ haA hnu_old).1
+      rw [get_alloc_old g k hlt]
+      intro ⟨hd1, hc⟩
+      apply ht.app_d0_res a hlt hk hd hnu_old
+      refine ⟨by rw [← hdp_old _ ht_act.1]; exact hd1, ?_⟩
+      rwa [kindOf_alloc_old g k ht_act.1] at hc
+    · have heq : a = g.nodes.length := by omega
+      subst heq; rw [kindOf_alloc_new] at hk
+      exact absurd (Or.inr ⟨rfl, by rw [hk]; rfl⟩) hnu
 
 theorem PartialTyped.wireFanTree_le_one {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
     {U : Endpoint → Prop} (hWF : g.PartialWF U) (ht : PartialTyped g dp ty U)
@@ -1314,7 +1357,8 @@ theorem PartialTyped.wireFanTree_le_one {g : Net} {dp : NodeId → Bool} {ty : E
     (hsrc : U src) (hps : ∀ p ∈ ps, U p)
     (hsrc_not_mem : src ∉ ps) (hlen : ps.length ≤ 1)
     (hcompat : ∀ p ∈ ps, (ty src).Compat (ty p))
-    (hps_nf : ∀ p ∈ ps, g.kindOf p.node ≠ .fan ∧ (g.kindOf p.node = .lam → p.port ≠ .aux1)) :
+    (hps_nf : ∀ p ∈ ps, g.kindOf p.node ≠ .fan ∧ (g.kindOf p.node = .lam → p.port ≠ .aux1))
+    (hsrc_k : (g.kindOf src.node = .lam ∧ src.port = .aux1) ∨ g.kindOf src.node = .fan) :
     ∃ dp' ty',
       (∀ i, i < g.nodes.length → dp' i = dp i) ∧
       (∀ e, e.node < g.nodes.length → ty' e = ty e) ∧
@@ -1332,6 +1376,10 @@ theorem PartialTyped.wireFanTree_le_one {g : Net} {dp : NodeId → Bool} {ty : E
     have hw := ha_ty.wire ha_wf (Or.inl hsrc) (Or.inr ⟨rfl, rfl⟩) hne
       (by simp [Nat.ne_of_lt hsrc_lt]; exact PortType.Compat.refl _)
       (fun _ _ _ => by simp [kindOf_alloc_new])
+      (fun hp _ _ => by cases hp)
+      (fun _ hk _ => by
+        rw [kindOf_alloc_old g .era hsrc_lt] at hk
+        rcases hsrc_k with ⟨h, _⟩ | h <;> rw [h] at hk <;> cases hk)
       (fun hp _ _ => by cases hp)
     refine ⟨_, _, fun i hi => by simp [Nat.ne_of_lt hi], fun e he => by simp [Nat.ne_of_lt he],
       hw.congr fun e => ?_⟩
@@ -1355,6 +1403,11 @@ theorem PartialTyped.wireFanTree_le_one {g : Net} {dp : NodeId → Bool} {ty : E
       have hw := ht.wire hWF hsrc hpU hne (hcompat p (by simp))
         (fun _ _ _ => (hps_nf p (by simp)).1)
         (fun hp hk _ => absurd hp ((hps_nf p (by simp)).2 hk))
+        (fun _ hk _ => by rcases hsrc_k with ⟨h, _⟩ | h <;> rw [h] at hk <;> cases hk)
+        (fun _ _ _ => not_D1Neg_of_kind (by
+          rcases hsrc_k with ⟨h, h'⟩ | h
+          · exact Or.inl ⟨h, by rw [h']; decide⟩
+          · exact Or.inr (Or.inl h)))
       exact ⟨dp, ty, fun _ _ => rfl, fun _ _ => rfl, hw.congr fun e => by simp⟩
     | cons _ _ => simp at hlen
 
@@ -1365,18 +1418,19 @@ theorem PartialTyped.wireFanTree_bang {g : Net} {dp : NodeId → Bool} {ty : End
     (hsrc_not_mem : src ∉ ps) (hnd : ps.Nodup)
     (hsrc_ty : ty src = .d0 (.bang A))
     (hps_ty : ∀ p ∈ ps, (ty p).Compat (.d0 (.bang A)))
-    (hps_nf : ∀ p ∈ ps, g.kindOf p.node ≠ .fan ∧ (g.kindOf p.node = .lam → p.port ≠ .aux1)) :
+    (hps_nf : ∀ p ∈ ps, g.kindOf p.node ≠ .fan ∧ (g.kindOf p.node = .lam → p.port ≠ .aux1))
+    (hsrc_k : (g.kindOf src.node = .lam ∧ src.port = .aux1) ∨ g.kindOf src.node = .fan) :
     ∃ dp' ty',
       (∀ i, i < g.nodes.length → dp' i = dp i) ∧
       (∀ e, e.node < g.nodes.length → ty' e = ty e) ∧
       PartialTyped (wireFanTree g src ps) dp' ty' (fun e => U e ∧ e ≠ src ∧ e ∉ ps) := by
   induction ps generalizing g dp ty U src with
   | nil =>
-    exact ht.wireFanTree_le_one hWF hsrc hps hsrc_not_mem (by simp) (fun _ h => by cases h) hps_nf
+    exact ht.wireFanTree_le_one hWF hsrc hps hsrc_not_mem (by simp) (fun _ h => by cases h) hps_nf hsrc_k
   | cons p rest ih =>
     cases rest with
     | nil =>
-      refine ht.wireFanTree_le_one hWF hsrc hps hsrc_not_mem (by simp) (fun q hq => ?_) hps_nf
+      refine ht.wireFanTree_le_one hWF hsrc hps hsrc_not_mem (by simp) (fun q hq => ?_) hps_nf hsrc_k
       rw [hsrc_ty]; exact (hps_ty q hq).symm
     | cons p2 rest' =>
       simp only [wireFanTree]
@@ -1408,6 +1462,10 @@ theorem PartialTyped.wireFanTree_bang {g : Net} {dp : NodeId → Bool} {ty : End
             have hsrc_eq : src = ⟨src.node, .aux1⟩ := by cases src; simp at hp; subst hp; rfl
             rw [hsrc_eq] at hsrc_ty; rw [hl1] at hsrc_ty; cases hsrc_ty)
           (fun hp _ _ => by cases hp)
+          (fun _ hk _ => by
+            rw [kindOf_alloc_old g .fan hsrc_lt] at hk
+            rcases hsrc_k with ⟨h, _⟩ | h <;> rw [h] at hk <;> cases hk)
+          (fun hp _ _ => by cases hp)
       have hne_fp : ⟨f, .aux1⟩ ≠ p := fun heq =>
         Nat.ne_of_lt hp_lt (congrArg Endpoint.node heq).symm
       have hf1U : (U ⟨f, .aux1⟩ ∨ (f = f ∧ NodeKind.fan.hasPort .aux1 = true)) ∧
@@ -1425,6 +1483,8 @@ theorem PartialTyped.wireFanTree_bang {g : Net} {dp : NodeId → Bool} {ty : End
         (fun hp hk _ => by
           rw [kindOf_wire, kindOf_alloc_old g .fan hp_lt] at hk
           exact absurd hp ((hps_nf p (by simp)).2 hk))
+        (fun _ hk _ => by rw [kindOf_wire, kindOf_alloc_new] at hk; cases hk)
+        (fun _ _ _ => not_D1Neg_of_kind (Or.inr (Or.inl (by rw [kindOf_wire, kindOf_alloc_new]))))
       obtain ⟨dp2, ty2, hdp2, hty2, hpt2⟩ := ih hw2_wf hw2_ty (src := ⟨f, .aux2⟩)
         (by
           refine ⟨⟨Or.inr ⟨rfl, rfl⟩, ?_, (by intro h; cases h)⟩, ⟨(by intro h; cases h), ?_⟩⟩
@@ -1446,6 +1506,7 @@ theorem PartialTyped.wireFanTree_bang {g : Net} {dp : NodeId → Bool} {ty : End
           have hqlt := (hWF.unwired_active q (hps q (by simp [hq]))).1
           rw [kindOf_wire, kindOf_wire, kindOf_alloc_old g .fan hqlt]
           exact hps_nf q (by simp [hq]))
+        (Or.inr (by rw [kindOf_wire, kindOf_wire, kindOf_alloc_new]))
       refine ⟨dp2, ty2, ?_, ?_, hpt2.congr fun e => ?_⟩
       · intro i hi
         rw [hdp2 i (by simp [wire_length, alloc_length]; omega)]
@@ -1526,6 +1587,8 @@ theorem buildTerm_typed_affine {Γ : List SimpleType} {t : Term} {S : SimpleType
       halloc_ty.wire halloc_wf (Or.inl (Or.inl rfl)) (Or.inr ⟨rfl, rfl⟩) hne_pl
         (by simp [l, Nat.ne_of_lt hp_lt]; exact hpar)
         (fun _ _ _ => by simp [l, kindOf_alloc_new])
+        (fun hp _ _ => by cases hp)
+        (fun _ _ _ => not_D1Neg_of_kind (Or.inl ⟨by simp [l, kindOf_alloc_new], by simp⟩))
         (fun hp _ _ => by cases hp)
     let extra' : Endpoint → Prop := fun e => e = ⟨l, .aux1⟩ ∨ extra e
     have hU2 : ∀ e, ((e = parent ∨ e ∈ occs.flatten ∨ extra e) ∨ (e.node = l ∧ NodeKind.lam.hasPort e.port = true)) ∧
@@ -1623,6 +1686,11 @@ theorem buildTerm_typed_affine {Γ : List SimpleType} {t : Term} {S : SimpleType
           (Or.inr (Or.inl rfl)) (fun p hp => Or.inl (List.mem_append_left _ hp)) hl1_nv hvar_len
           (fun p hp => by rw [hty3_l1]; exact (hoccs3 0 varOccs p rfl hp).symm)
           (fun p hp => (hnf_rec p (by simp [hp])).2)
+          (Or.inl ⟨by
+                have hx := (buildTerm_extends_and_mem ((g.alloc .lam).1.wire parent ⟨l, .prin⟩) ⟨l, .aux2⟩
+                  (b.rename (Term.liftRen ρ)) ([] :: occs)).1
+                rw [hbt] at hx
+                rw [hx.kind_old l (by simp [l, wire_length, alloc_length]), kindOf_wire, kindOf_alloc_new], rfl⟩)
         have hlen23 : g.nodes.length + 1 ≤ g3.nodes.length := by
           have := (buildTerm_extends_and_mem ((g.alloc .lam).1.wire parent ⟨l, .prin⟩) ⟨l, .aux2⟩
             (b.rename (Term.liftRen ρ)) ([] :: occs)).1.len_le
@@ -1678,6 +1746,8 @@ theorem buildTerm_typed_affine {Γ : List SimpleType} {t : Term} {S : SimpleType
         (by simp [ap, Nat.ne_of_lt hp_lt]; exact hpar)
         (fun _ _ _ => by simp [ap, kindOf_alloc_new])
         (fun _ hk _ => by simp [ap, kindOf_alloc_new] at hk)
+        (fun _ _ _ => not_D1Neg_of_kind (Or.inr (Or.inr ⟨by simp [ap, kindOf_alloc_new], rfl⟩)))
+        (fun _ _ hd => by simp [ap] at hd)
     let extra_f : Endpoint → Prop := fun e => e = ⟨ap, .aux2⟩ ∨ extra e
     have hU2 : ∀ e, ((e = parent ∨ e ∈ occs.flatten ∨ extra e) ∨ (e.node = ap ∧ NodeKind.app.hasPort e.port = true)) ∧
         e ≠ parent ∧ e ≠ ⟨ap, .aux1⟩ ↔ (e = ⟨ap, .prin⟩ ∨ e ∈ occs.flatten ∨ extra_f e) := by
@@ -1836,6 +1906,8 @@ theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
         (by simp [l, Nat.ne_of_lt hp_lt, hpar]; exact PortType.Compat.refl _)
         (fun _ _ _ => by simp [l, kindOf_alloc_new])
         (fun hp _ _ => by cases hp)
+        (fun _ _ _ => not_D1Neg_of_kind (Or.inl ⟨by simp [l, kindOf_alloc_new], by simp⟩))
+        (fun hp _ _ => by cases hp)
     let extra' : Endpoint → Prop := fun e => e = ⟨l, .aux1⟩ ∨ extra e
     have hU2 : ∀ e, ((e = parent ∨ e ∈ occs.flatten ∨ extra e) ∨ (e.node = l ∧ NodeKind.lam.hasPort e.port = true)) ∧
         e ≠ parent ∧ e ≠ ⟨l, .prin⟩ ↔ (e = ⟨l, .aux2⟩ ∨ e ∈ ([] :: occs).flatten ∨ extra' e) := by
@@ -1937,6 +2009,11 @@ theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
               (Or.inr (Or.inl rfl)) (fun p hp => Or.inl (List.mem_append_left _ hp)) hl1_nv hnd_app.1
               hty3_l1 (fun p hp => by have h := hoccs3 0 varOccs p rfl hp; simpa [slotTy', hA] using h)
               (fun p hp => (hnf_rec p (by simp [hp])).2)
+              (Or.inl ⟨by
+                have hx := (buildTerm_extends_and_mem ((g.alloc .lam).1.wire parent ⟨l, .prin⟩) ⟨l, .aux2⟩
+                  (b.rename (Term.liftRen ρ)) ([] :: occs)).1
+                rw [hbt] at hx
+                rw [hx.kind_old l (by simp [l, wire_length, alloc_length]), kindOf_wire, kindOf_alloc_new], rfl⟩)
           | base _ =>
             have hvar_len : varOccs.length ≤ 1 := by
               have h1 := buildTerm_lam_varOccs_length g parent (b.rename (Term.liftRen ρ)) occs g3 varOccs occs2 hbt
@@ -1946,6 +2023,11 @@ theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
               (Or.inr (Or.inl rfl)) (fun p hp => Or.inl (List.mem_append_left _ hp)) hl1_nv hvar_len
               (fun p hp => by rw [hty3_l1]; exact (hoccs3 0 varOccs p rfl hp).symm)
               (fun p hp => (hnf_rec p (by simp [hp])).2)
+              (Or.inl ⟨by
+                have hx := (buildTerm_extends_and_mem ((g.alloc .lam).1.wire parent ⟨l, .prin⟩) ⟨l, .aux2⟩
+                  (b.rename (Term.liftRen ρ)) ([] :: occs)).1
+                rw [hbt] at hx
+                rw [hx.kind_old l (by simp [l, wire_length, alloc_length]), kindOf_wire, kindOf_alloc_new], rfl⟩)
           | arr _ _ =>
             have hvar_len : varOccs.length ≤ 1 := by
               have h1 := buildTerm_lam_varOccs_length g parent (b.rename (Term.liftRen ρ)) occs g3 varOccs occs2 hbt
@@ -1955,6 +2037,11 @@ theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
               (Or.inr (Or.inl rfl)) (fun p hp => Or.inl (List.mem_append_left _ hp)) hl1_nv hvar_len
               (fun p hp => by rw [hty3_l1]; exact (hoccs3 0 varOccs p rfl hp).symm)
               (fun p hp => (hnf_rec p (by simp [hp])).2)
+              (Or.inl ⟨by
+                have hx := (buildTerm_extends_and_mem ((g.alloc .lam).1.wire parent ⟨l, .prin⟩) ⟨l, .aux2⟩
+                  (b.rename (Term.liftRen ρ)) ([] :: occs)).1
+                rw [hbt] at hx
+                rw [hx.kind_old l (by simp [l, wire_length, alloc_length]), kindOf_wire, kindOf_alloc_new], rfl⟩)
         obtain ⟨dp4, ty4, hdp4, hty4, hpt4⟩ := hft_ex
         have hlen23 : g.nodes.length + 1 ≤ g3.nodes.length := by
           have := (buildTerm_extends_and_mem ((g.alloc .lam).1.wire parent ⟨l, .prin⟩) ⟨l, .aux2⟩
@@ -2011,6 +2098,21 @@ theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
         (by simp [ap, Nat.ne_of_lt hp_lt, hpar]; exact PortType.Compat.refl _)
         (fun _ _ _ => by simp [ap, kindOf_alloc_new])
         (fun _ hk _ => by simp [ap, kindOf_alloc_new] at hk)
+        (fun _ _ _ => not_D1Neg_of_kind (Or.inr (Or.inr ⟨by simp [ap, kindOf_alloc_new], rfl⟩)))
+        (fun _ _ _ ⟨hd1, hc⟩ => by
+          have hd0 : dp parent.node = true := by simpa [dp1, ap, Nat.ne_of_lt hp_lt] using hd1
+          rcases hc with ⟨hk, hp⟩ | ⟨hk, hp⟩
+          · rw [kindOf_alloc_old g .app hp_lt] at hk
+            obtain ⟨S, T, _, _, h2⟩ := hty.lam_d1 parent.node hp_lt hk hd0
+            cases parent with | mk n pt =>
+            simp only at hp; subst hp; simp only at h2; rw [h2] at hpar; cases hpar
+          · rw [kindOf_alloc_old g .app hp_lt] at hk
+            obtain ⟨S, T, h0, _, h2⟩ := hty.app_d1 parent.node hp_lt hk hd0
+            cases parent with | mk n pt =>
+            cases pt with
+            | prin => simp only at h0; rw [h0] at hpar; cases hpar
+            | aux1 => exact absurd rfl hp
+            | aux2 => simp only at h2; rw [h2] at hpar; cases hpar)
     let extra_f : Endpoint → Prop := fun e => e = ⟨ap, .aux2⟩ ∨ extra e
     have hU2 : ∀ e, ((e = parent ∨ e ∈ occs.flatten ∨ extra e) ∨ (e.node = ap ∧ NodeKind.app.hasPort e.port = true)) ∧
         e ≠ parent ∧ e ≠ ⟨ap, .aux1⟩ ↔ (e = ⟨ap, .prin⟩ ∨ e ∈ occs.flatten ∨ extra_f e) := by
@@ -2128,14 +2230,16 @@ theorem termToNet_typed {t : Term} {A : EALType} (h : HasEAL1Type [] t A) :
     ∃ dp ty, EAL1Typed (termToNet t) (fun _ => true) dp ty ∧
       (∀ f, f < (termToNet t).nodes.length → (termToNet t).kindOf f = .fan → dp f = false) ∧
       (∀ l, l < (termToNet t).nodes.length → (termToNet t).kindOf l = .lam → dp l = true →
-        (termToNet t).kindOf ((termToNet t).get ⟨l, .aux1⟩).node ≠ .fan) := by
+        (termToNet t).kindOf ((termToNet t).get ⟨l, .aux1⟩).node ≠ .fan) ∧
+      (∀ a, a < (termToNet t).nodes.length → (termToNet t).kindOf a = .app → dp a = false →
+        ¬ D1Neg (termToNet t) dp ((termToNet t).get ⟨a, .aux1⟩)) := by
   unfold termToNet
   let g0 : Net := { nodes := [{ kind := .root }] }
   have hWF0 : g0.PartialWF (fun e => e = ⟨0, .prin⟩ ∨ e ∈ ([] : List (List Endpoint)).flatten ∨ False) :=
     partialWF_init.congr fun e => by simp
   have hty0 : PartialTyped g0 (fun _ => false) (fun _ => .d0 A)
       (fun e => e = ⟨0, .prin⟩ ∨ e ∈ ([] : List (List Endpoint)).flatten ∨ False) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro e he hnu
       rcases he with ⟨hlt, hp⟩; simp [g0] at hlt
       cases e with | mk n pt =>
@@ -2172,6 +2276,10 @@ theorem termToNet_typed {t : Term} {A : EALType} (h : HasEAL1Type [] t A) :
       simp [g0] at hi
       have hi0 : i = 0 := by omega
       subst hi0; simp [g0, kindOf, getNode] at hk
+    · intro i hi hk _ _
+      simp [g0] at hi
+      have hi0 : i = 0 := by omega
+      subst hi0; simp [g0, kindOf, getNode] at hk
   have hren_id : t.rename id = t := Term.rename_id t
   have hres := buildTerm_typed_eal1 h (g := g0) (dp := fun _ => false) (ty := fun _ => .d0 A)
     (parent := ⟨0, .prin⟩) (occs := []) (extra := fun _ => False) (ρ := id) (slotTy := fun _ => .d0 A)
@@ -2185,7 +2293,8 @@ theorem termToNet_typed {t : Term} {A : EALType} (h : HasEAL1Type [] t A) :
   have heq : (buildTerm g0 ⟨0, .prin⟩ t []).2 = [] := List.eq_nil_of_length_eq_zero hlen
   have hpt_final : PartialTyped (buildTerm g0 ⟨0, .prin⟩ t []).1 dp' ty' (fun _ => False) :=
     hpt'.congr fun e => by simp [heq]
-  refine ⟨dp', ty', hpt_final.toEAL1Typed, fun f hlt hk => ?_, fun l hlt hk hd => ?_⟩
+  refine ⟨dp', ty', hpt_final.toEAL1Typed, fun f hlt hk => ?_, fun l hlt hk hd => ?_,
+    fun a hlt hk hd => hpt_final.app_d0_res a hlt hk hd (by simp)⟩
   · cases hd : dp' f with
     | false => rfl
     | true => exact False.elim (hpt_final.no_fan_d1 f hlt hk hd)

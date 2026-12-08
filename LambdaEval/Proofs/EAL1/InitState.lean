@@ -191,7 +191,14 @@ structure EAL1State (g : Net) (K : Nat) (d dp : NodeId → Bool) (ty : Endpoint 
   d1_exact : ∀ l acc cs cb inFn,
       g.kindOf l = .lam → dp l = true →
       RBReach g color wlab ⟨l, .aux1⟩ acc cs cb inFn →
-      ∃ csLam, lookupCBinder l cs cb = some csLam ∧ cs = csLam
+      cb.lookup l = some cs
+  d1_conf : ∀ l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn,
+      g.kindOf l = .lam → dp l = true →
+      RBReach g color wlab ⟨l, .prin⟩ acc₀ cs₀ cb₀ inFn₀ →
+      RBSub g color wlab (g.get ⟨l, .aux2⟩) (wlab ⟨l, .aux2⟩) cs₀ ((l, cs₀) :: cb₀) false
+        x accx csx cbx inFnx →
+      dp x.node = false →
+      RBSub g color wlab x accx csx cbx inFnx ⟨l, .aux1⟩ acc cs cb inFn → False
   d0_balanced_lam : ∀ l acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn,
       g.kindOf l = .lam → dp l = false →
       RBReach g color wlab ⟨l, .prin⟩ acc₀ cs₀ cb₀ inFn₀ →
@@ -2485,6 +2492,205 @@ private theorem lookupCBinder_eq_some_nil {l : NodeId} {cs : List (Nat × Bool)}
       simp only [List.map_cons, List.mem_cons] at hmem
       exact ih (hmem.resolve_left (Ne.symm h)) (fun p hp => hall p (by simp [hp]))
 
+private theorem lookup_eq_some_nil {l : NodeId} {cb : List (NodeId × List (Nat × Bool))}
+    (hmem : l ∈ cb.map Prod.fst) (hall : ∀ p ∈ cb, p.2 = []) :
+    cb.lookup l = some [] := by
+  induction cb with
+  | nil => simp at hmem
+  | cons hd tl ih =>
+    rcases hd with ⟨l', csLam⟩
+    have hcs : csLam = [] := hall (l', csLam) (by simp)
+    subst hcs
+    by_cases h : l = l'
+    · subst h; simp [List.lookup]
+    · simp only [List.lookup, beq_false_of_ne h]
+      simp only [List.map_cons, List.mem_cons] at hmem
+      exact ih (hmem.resolve_left h) (fun p hp => hall p (by simp [hp]))
+
+/-- In the initial net, a readback state that has left a depth-1 region sits at a depth-0
+`fan` auxiliary port or a depth-0 `lam` variable port. -/
+private def InitExited (g : Net) (dp : NodeId → Bool) (e : Endpoint) : Prop :=
+  dp e.node = false ∧
+    ((g.kindOf e.node = .lam ∧ e.port = .aux1) ∨ (g.kindOf e.node = .fan ∧ e.port ≠ .prin))
+
+private theorem init_exit {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
+    (hWF : g.WellFormed) (hpol : PolNet g (fun _ => true))
+    (hty : EAL1Typed g (fun _ => true) dp ty)
+    (happ : ∀ a, a < g.nodes.length → g.kindOf a = .app → dp a = false →
+      ¬ D1Neg g dp (g.get ⟨a, .aux1⟩))
+    {x : Endpoint} (hx : g.Active x) (hD : D1Neg g dp x)
+    (hneg : epPol g (fun _ => true) x = false) :
+    dp (g.get x).node = true ∨ InitExited g dp (g.get x) := by
+  by_cases hdy : dp (g.get x).node = true
+  · exact Or.inl hdy
+  right
+  have hdy' : dp (g.get x).node = false := by simpa using hdy
+  have hyA := hWF.target_active x hx
+  have hyp : epPol g (fun _ => true) (g.get x) = true := by rw [hpol x hx, hneg]; rfl
+  have hc := hty.edge_compat x hx
+  obtain ⟨hdx, hcx⟩ := hD
+  have htyx : ∃ S, ty x = .d1 S := by
+    rcases hcx with ⟨hk, hp⟩ | ⟨hk, hp⟩
+    · obtain ⟨_, T, _, _, h2⟩ := hty.lam_d1 x.node hx.1 hk hdx
+      cases x with | mk n pt => simp only at hp; subst hp; exact ⟨T, h2⟩
+    · obtain ⟨S, T, h0, _, h2⟩ := hty.app_d1 x.node hx.1 hk hdx
+      cases x with | mk n pt =>
+      cases pt with
+      | prin => exact ⟨_, h0⟩
+      | aux1 => exact absurd rfl hp
+      | aux2 => exact ⟨S, h2⟩
+  obtain ⟨S, hS⟩ := htyx
+  set y := g.get x with hy
+  have hyx : g.get y = x := hWF.symm x hx
+  refine ⟨hdy', ?_⟩
+  cases hk : g.kindOf y.node with
+  | lam =>
+    cases hp : y.port with
+    | prin =>
+      exfalso
+      obtain ⟨A, B, h0, _, _⟩ := hty.lam_d0 y.node hyA.1 hk hdy'
+      have : y = ⟨y.node, .prin⟩ := by rw [← hp]
+      rw [this, h0, hS] at hc; exact hc
+    | aux1 => exact Or.inl ⟨rfl, rfl⟩
+    | aux2 => exfalso; simp [epPol, hk, hp] at hyp
+  | app =>
+    exfalso
+    cases hp : y.port with
+    | prin => simp [epPol, hk, hp] at hyp
+    | aux2 => simp [epPol, hk, hp] at hyp
+    | aux1 =>
+      have : y = ⟨y.node, .aux1⟩ := by rw [← hp]
+      apply happ y.node hyA.1 hk hdy'
+      rw [← this, hyx]; exact ⟨hdx, hcx⟩
+  | fan =>
+    cases hp : y.port with
+    | prin => exfalso; simp [epPol, hk, hp] at hyp
+    | aux1 => exact Or.inr ⟨rfl, by simp⟩
+    | aux2 => exact Or.inr ⟨rfl, by simp⟩
+  | root => exfalso; have := hyA.2; rw [hk] at this; cases hp : y.port <;> simp_all [epPol, NodeKind.hasPort]
+  | era => exfalso; have := hyA.2; rw [hk] at this; cases hp : y.port <;> simp_all [epPol, NodeKind.hasPort]
+  | dead => exfalso; have := hyA.2; rw [hk] at this; simp [NodeKind.hasPort] at this
+
+/-- Initial net: from an exited state, every relative readback state is exited. -/
+private theorem init_exited_closed {g : Net} {dp : NodeId → Bool} {wlab : Endpoint → Label}
+    (hWF : g.WellFormed)
+    (hfan_d0 : ∀ f, f < g.nodes.length → g.kindOf f = .fan → dp f = false)
+    (hd1_nf : ∀ l, l < g.nodes.length → g.kindOf l = .lam → dp l = true →
+      g.kindOf (g.get ⟨l, .aux1⟩).node ≠ .fan)
+    (htgt : ∀ f, f < g.nodes.length → g.kindOf f = .fan →
+      (g.kindOf (g.get ⟨f, .prin⟩).node = .fan ∧
+        ((g.get ⟨f, .prin⟩).port = .aux1 ∨ (g.get ⟨f, .prin⟩).port = .aux2) ∧
+        (g.get ⟨f, .prin⟩).node < f) ∨
+      (g.kindOf (g.get ⟨f, .prin⟩).node = .lam ∧ (g.get ⟨f, .prin⟩).port = .aux1))
+    {e₀ acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn}
+    (h0 : InitExited g dp e₀)
+    (h : RBSub g id wlab e₀ acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn) :
+    InitExited g dp e := by
+  have fan_step : ∀ n : NodeId, g.kindOf n = .fan → InitExited g dp (g.get ⟨n, .prin⟩) := by
+    intro n hk
+    have hlt : n < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+    rcases htgt n hlt hk with ⟨hk', hp', _⟩ | ⟨hkl, hpl⟩
+    · have hA := hWF.target_active ⟨n, .prin⟩ ⟨hlt, by simp [hk, NodeKind.hasPort]⟩
+      refine ⟨hfan_d0 _ hA.1 hk', Or.inr ⟨hk', ?_⟩⟩
+      rcases hp' with h | h <;> rw [h] <;> simp
+    · have hA := hWF.target_active ⟨n, .prin⟩ ⟨hlt, by simp [hk, NodeKind.hasPort]⟩
+      refine ⟨?_, Or.inl ⟨hkl, hpl⟩⟩
+      cases hd : dp (g.get ⟨n, .prin⟩).node with
+      | false => rfl
+      | true =>
+        exfalso
+        apply hd1_nf _ hA.1 hkl hd
+        have hyl : (⟨(g.get ⟨n, .prin⟩).node, .aux1⟩ : Endpoint) = g.get ⟨n, .prin⟩ := by
+          rw [← hpl]
+        rw [hyl, hWF.symm _ ⟨hlt, by simp [hk, NodeKind.hasPort]⟩]; exact hk
+  induction h with
+  | refl => exact h0
+  | lam_prin _ hk hp ih =>
+    obtain ⟨_, ⟨_, hp'⟩ | ⟨hk', _⟩⟩ := ih
+    · rw [hp] at hp'; cases hp'
+    · rw [hk] at hk'; cases hk'
+  | app_fn _ hk _ ih =>
+    obtain ⟨_, ⟨hk', _⟩ | ⟨hk', _⟩⟩ := ih <;> rw [hk] at hk' <;> cases hk'
+  | app_arg _ hk _ ih =>
+    obtain ⟨_, ⟨hk', _⟩ | ⟨hk', _⟩⟩ := ih <;> rw [hk] at hk' <;> cases hk'
+  | fan_aux1 _ hk _ _ _ => exact fan_step _ hk
+  | fan_aux2 _ hk _ _ _ => exact fan_step _ hk
+  | fan_prin_false _ hk hp _ ih =>
+    obtain ⟨_, ⟨hk', _⟩ | ⟨_, hp'⟩⟩ := ih
+    · rw [hk] at hk'; cases hk'
+    · exact absurd hp hp'
+  | fan_prin_true _ hk hp _ ih =>
+    obtain ⟨_, ⟨hk', _⟩ | ⟨_, hp'⟩⟩ := ih
+    · rw [hk] at hk'; cases hk'
+    · exact absurd hp hp'
+
+/-- Initial net: from a depth-1 state, every relative readback state is depth-1 or exited. -/
+private theorem init_d1_or_exited {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
+    {wlab : Endpoint → Label}
+    (hWF : g.WellFormed) (hpol : PolNet g (fun _ => true))
+    (hty : EAL1Typed g (fun _ => true) dp ty)
+    (happ : ∀ a, a < g.nodes.length → g.kindOf a = .app → dp a = false →
+      ¬ D1Neg g dp (g.get ⟨a, .aux1⟩))
+    (hfan_d0 : ∀ f, f < g.nodes.length → g.kindOf f = .fan → dp f = false)
+    (hd1_nf : ∀ l, l < g.nodes.length → g.kindOf l = .lam → dp l = true →
+      g.kindOf (g.get ⟨l, .aux1⟩).node ≠ .fan)
+    (htgt : ∀ f, f < g.nodes.length → g.kindOf f = .fan →
+      (g.kindOf (g.get ⟨f, .prin⟩).node = .fan ∧
+        ((g.get ⟨f, .prin⟩).port = .aux1 ∨ (g.get ⟨f, .prin⟩).port = .aux2) ∧
+        (g.get ⟨f, .prin⟩).node < f) ∨
+      (g.kindOf (g.get ⟨f, .prin⟩).node = .lam ∧ (g.get ⟨f, .prin⟩).port = .aux1))
+    {e₀ acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn}
+    (h0 : dp e₀.node = true ∨ InitExited g dp e₀)
+    (h : RBSub g id wlab e₀ acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn) :
+    dp e.node = true ∨ InitExited g dp e := by
+  induction h with
+  | refl => exact h0
+  | @lam_prin e acc cs cb inFn hprev hk hp ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      exact init_exit hWF hpol hty happ ⟨hlt, by simp [hk, NodeKind.hasPort]⟩
+        ⟨hd, Or.inl ⟨hk, rfl⟩⟩ (by simp [epPol, hk])
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := cs) (cb₀ := cb) (inFn₀ := inFn)
+        hWF hfan_d0 hd1_nf htgt hx (RBSub.lam_prin .refl hk hp))
+  | @app_fn e acc cs cb inFn hprev hk hp ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      exact init_exit hWF hpol hty happ ⟨hlt, by simp [hk, NodeKind.hasPort]⟩
+        ⟨hd, Or.inr ⟨hk, by simp⟩⟩ (by simp [epPol, hk])
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := cs) (cb₀ := cb) (inFn₀ := inFn)
+        hWF hfan_d0 hd1_nf htgt hx (RBSub.app_fn .refl hk hp))
+  | @app_arg e acc cs cb inFn hprev hk hp ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      exact init_exit hWF hpol hty happ ⟨hlt, by simp [hk, NodeKind.hasPort]⟩
+        ⟨hd, Or.inr ⟨hk, by simp⟩⟩ (by simp [epPol, hk])
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := cs) (cb₀ := cb) (inFn₀ := inFn)
+        hWF hfan_d0 hd1_nf htgt hx (RBSub.app_arg .refl hk hp))
+  | @fan_aux1 e acc cs cb inFn hprev hk hp hn ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      rw [hfan_d0 _ hlt hk] at hd; cases hd
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := cs) (cb₀ := cb) (inFn₀ := inFn)
+        hWF hfan_d0 hd1_nf htgt hx (RBSub.fan_aux1 .refl hk hp hn))
+  | @fan_aux2 e acc cs cb inFn hprev hk hp hn ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      rw [hfan_d0 _ hlt hk] at hd; cases hd
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := cs) (cb₀ := cb) (inFn₀ := inFn)
+        hWF hfan_d0 hd1_nf htgt hx (RBSub.fan_aux2 .refl hk hp hn))
+  | @fan_prin_false e acc c cs cb inFn hprev hk hp hc ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      rw [hfan_d0 _ hlt hk] at hd; cases hd
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := (c, false) :: cs) (cb₀ := cb)
+        (inFn₀ := inFn) hWF hfan_d0 hd1_nf htgt hx (RBSub.fan_prin_false .refl hk hp hc))
+  | @fan_prin_true e acc c cs cb inFn hprev hk hp hc ih =>
+    rcases ih with hd | hx
+    · have hlt : e.node < g.nodes.length := hWF.active_of_kindOf_ne_dead (by rw [hk]; decide)
+      rw [hfan_d0 _ hlt hk] at hd; cases hd
+    · exact Or.inr (init_exited_closed (wlab := wlab) (e₀ := e) (acc₀ := acc) (cs₀ := (c, true) :: cs) (cb₀ := cb)
+        (inFn₀ := inFn) hWF hfan_d0 hd1_nf htgt hx (RBSub.fan_prin_true .refl hk hp hc))
+
 /-- **Main Compilation Theorem for `M4`:**
 Every closed `EAL₁`-typable λ-term `t` (`HasEAL1Type [] t A`) compiles to an `EAL1State` on
 `Net.termToNet t` with `K := (Net.termToNet t).size ≤ 2 * t.size + 1`, `u := LTerm.freshLabel t`,
@@ -2496,7 +2702,7 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
   have hcl : t.Closed := heal.closedAt
   have hWF : (termToNet t).WellFormed := termToNet_wellFormed hcl
   have hpol : PolNet (termToNet t) (fun _ => true) := termToNet_pol hcl
-  obtain ⟨dp, ty, hty, _, hd1_nf⟩ := termToNet_typed heal
+  obtain ⟨dp, ty, hty, hfan_d0, hd1_nf, happ_res⟩ := termToNet_typed heal
   have hw := termToNet_wlab hcl
   have hrb := termToNet_readback hcl
   have hfan_zero : ∀ f, f < (termToNet t).nodes.length → (termToNet t).kindOf f = .fan →
@@ -2509,7 +2715,7 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
         ((termToNet t).get ⟨f, .prin⟩).port = .aux1) :=
     fun f hf hk => hw.fan_target f hf hk id
   refine ⟨(termToNet t).nodes.length, fun _ => true, dp, ty, id, termToNetWLab t, termToNet_size_le t, ?_⟩
-  refine ⟨hWF, hpol, hty, ?_, ?_, hrb, LTerm.freshLabel_wellLabeled t, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hWF, hpol, hty, ?_, ?_, hrb, LTerm.freshLabel_wellLabeled t, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- `color_lt`
     intro f hkf
     dsimp only [id]
@@ -2526,9 +2732,20 @@ theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A
     cases hrb' with
     | lam_var _ _ hlu =>
       have ⟨_, _, hmem⟩ := lookupBinder_eraseBinders_imp_cbinder hlu
-      exact ⟨[], lookupCBinder_eq_some_nil hmem hcb, hcs_nil⟩
+      rw [hcs_nil]; exact lookup_eq_some_nil hmem hcb
     | lam_prin _ hp2 _ => cases hp2
     | _ => simp_all
+  · -- `d1_conf`
+    intro l acc₀ cs₀ cb₀ inFn₀ x accx csx cbx inFnx acc cs cb inFn hkl hdp _ h1 hdx h2
+    have hstart := init_d1_or_exited (wlab := termToNetWLab t) hWF hpol hty happ_res hfan_d0 hd1_nf htgt
+      (Or.inl hdp) (RBSub.trans (RBSub.lam_prin (e := ⟨l, .prin⟩) (acc := acc₀) (cs := cs₀)
+        (cb := cb₀) (inFn := inFn₀) .refl hkl rfl) h1)
+    have hxe : InitExited (termToNet t) dp x := by
+      rcases hstart with hd | hx
+      · rw [hdx] at hd; cases hd
+      · exact hx
+    have hfin := init_exited_closed hWF hfan_d0 hd1_nf htgt hxe h2
+    have := hfin.1; simp only at this; rw [hdp] at this; cases this
   · -- `d0_balanced_lam`
     intro l acc₀ cs₀ cb₀ inFn₀ e acc cs cb inFn hkl _ hr hsub
     have hlt_l : l < (termToNet t).nodes.length := lt_of_kindOf_ne_dead (by rw [hkl]; decide)
