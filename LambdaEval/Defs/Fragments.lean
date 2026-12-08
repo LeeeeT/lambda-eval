@@ -52,12 +52,10 @@ inductive EALType where
   | bang (a : EALType)
   deriving DecidableEq, Repr
 
-/-- Curry-style propositional EAL type assignment for de Bruijn λ-terms:
-- `var`, `lam`, `app` (with disjoint contexts `Γ₁ ++ Γ₂`),
+/-- Curry-style propositional EAL type assignment for de Bruijn λ-terms (standard 5-rule system):
+- `var`, `lam` (⊸-I), `app` (⊸-E with disjoint contexts `Γ₁ ++ Γ₂`),
 - `prom` (functorial promotion `Γ ⊢ t : B ⇒ !Γ ⊢ t : !B`),
-- `struct` (weakening on all types, exchange, and contraction restricted strictly to `!A`),
-- `cut` (substituting a `!A`-typed term into a `!A` assumption, corresponding to EAL's
-  multi-premise promotion / cut rule). -/
+- `struct` (affine weakening on all types, exchange, and contraction restricted strictly to `!A`). -/
 inductive HasEALType : List EALType → Term → EALType → Prop where
   | var (A : EALType) :
       HasEALType [A] (.var 0) A
@@ -77,10 +75,6 @@ inductive HasEALType : List EALType → Term → EALType → Prop where
       (∀ i j, i < Γ.length → j < Γ.length → ρ i = ρ j → i ≠ j →
         ∃ A, Γ[i]? = some (.bang A)) →
       HasEALType Δ (t.rename ρ) B
-  | cut {Γ₁ Γ₂ : List EALType} {u t : Term} {A B : EALType} :
-      HasEALType Γ₁ u (.bang A) →
-      HasEALType (.bang A :: Γ₂) t B →
-      HasEALType (Γ₁ ++ Γ₂) ((t.shift Γ₁.length 1).substBeta 0 u) B
 
 /-- A closed λ-term is EAL-typable if it has some propositional EAL type in the empty context. -/
 def IsEALTypable (t : Term) : Prop :=
