@@ -46,19 +46,29 @@ inductive BetaStep : Term → Term → Prop where
   | appR {f a a' : Term} :
       BetaStep a a' → BetaStep (.app f a) (.app f a')
 
-/-- `BetaSteps L t t'` means `t` β-reduces to `t'` in exactly `L` steps. -/
-inductive BetaSteps : Nat → Term → Term → Prop where
-  | refl (t : Term) :
-      BetaSteps 0 t t
-  | step {L : Nat} {t₁ t₂ t₃ : Term} :
-      BetaStep t₁ t₂ → BetaSteps L t₂ t₃ → BetaSteps (L + 1) t₁ t₃
-
 /-- `t` is in full β-normal form: no β-redex exists anywhere inside `t`. -/
 def IsNormal (t : Term) : Prop :=
   ∀ t', ¬ BetaStep t t'
 
-/-- `t` normalizes to `nf` in `L` full β-reduction steps. -/
-def NormalizesIn (L : Nat) (t nf : Term) : Prop :=
-  BetaSteps L t nf ∧ IsNormal nf
+/-- `StepsIn R L t t'` means `t` reaches `t'` in exactly `L` steps of the relation `R`. -/
+inductive StepsIn (R : Term → Term → Prop) : Nat → Term → Term → Prop where
+  | refl (t : Term) :
+      StepsIn R 0 t t
+  | step {L : Nat} {t₁ t₂ t₃ : Term} :
+      R t₁ t₂ → StepsIn R L t₂ t₃ → StepsIn R (L + 1) t₁ t₃
+
+/-- One step of leftmost-outermost β-reduction: contract the leftmost-outermost redex. -/
+inductive LOStep : Term → Term → Prop where
+  | beta (body arg : Term) :
+      LOStep (.app (.lam body) arg) (body.substBeta 0 arg)
+  | lam {b b' : Term} :
+      LOStep b b' → LOStep (.lam b) (.lam b')
+  | appL {f f' a : Term} :
+      (∀ b, f ≠ .lam b) → LOStep f f' → LOStep (.app f a) (.app f' a)
+  | appR {f a a' : Term} :
+      (∀ b, f ≠ .lam b) → IsNormal f → LOStep a a' → LOStep (.app f a) (.app f a')
+
+def NormalizesIn (R : Term → Term → Prop) (L : Nat) (t nf : Term) : Prop :=
+  StepsIn R L t nf ∧ IsNormal nf
 
 end LambdaEval

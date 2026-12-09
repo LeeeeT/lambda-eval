@@ -102,18 +102,22 @@ theorem IsEALTypable.toSTLC {t : Term} (h : IsEALTypable t) : IsSTLCTypable t :=
 
 /-! ### Conjecture hierarchy: Full LC (SN) → STLC → EAL -/
 
-/-- Monotonicity: solving a larger fragment implies solving any subfragment. -/
-theorem polyTimeLambdaEvalOn_mono {S₁ S₂ : Term → Prop} (h : ∀ t, S₁ t → S₂ t) :
-    PolyTimeLambdaEvalOn S₂ → PolyTimeLambdaEvalOn S₁ := by
-  rintro ⟨M, p, hM⟩
-  exact ⟨M, p, fun t nf L hs hn => hM t nf L (h t hs) hn⟩
+/-- Monotonicity: meeting a bound implies meeting any smaller bound. -/
+theorem lambdaEvalWithin_mono {b₁ b₂ : Bound} (h : b₁ ≤ b₂) :
+    LambdaEvalWithin b₂ → LambdaEvalWithin b₁ := by
+  rintro ⟨M, hM⟩
+  exact ⟨M, fun t nf n hb => hM t nf n (h t nf n hb)⟩
 
-theorem polyTimeLambdaEval_imp_STLC :
-    PolyTimeLambdaEval → PolyTimeLambdaEval_STLC :=
-  polyTimeLambdaEvalOn_mono fun _ h => h.toSNClosed
+theorem Bound.fragment_mono {S₁ S₂ : Term → Prop} (h : ∀ t, S₁ t → S₂ t) :
+    Bound.fragment S₁ ≤ Bound.fragment S₂ :=
+  fun t _ _ hS => h t hS
 
-theorem polyTimeLambdaEval_STLC_imp_EAL :
-    PolyTimeLambdaEval_STLC → PolyTimeLambdaEval_EAL :=
-  polyTimeLambdaEvalOn_mono fun _ h => h.toSTLC
+theorem lambdaEval_BetaPolySNClosed_imp_BetaPolySTLC :
+    LambdaEval_BetaPolySNClosed → LambdaEval_BetaPolySTLC := fun ⟨p, h⟩ =>
+  ⟨p, lambdaEvalWithin_mono (inf_le_inf_right _ (Bound.fragment_mono fun _ h => h.toSNClosed)) h⟩
+
+theorem lambdaEval_BetaPolySTLC_imp_BetaPolyEAL :
+    LambdaEval_BetaPolySTLC → LambdaEval_BetaPolyEAL := fun ⟨p, h⟩ =>
+  ⟨p, lambdaEvalWithin_mono (inf_le_inf_right _ (Bound.fragment_mono fun _ h => h.toSTLC)) h⟩
 
 end LambdaEval

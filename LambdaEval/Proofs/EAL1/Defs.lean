@@ -4,11 +4,9 @@ import LambdaEval.Proofs.Hierarchy
 /-!
 # Box-Depth ≤ 1 Propositional EAL (`EAL₁`) and Term Encoding Bounds
 
-Defines:
-- `HasAffineType` (`EAL₀`): pure affine λ-calculus (weakening + exchange, zero contraction).
-- `HasEAL1Type` (`EAL₁`): propositional EAL with box depth ≤ 1 (every `prom` wraps a pure
-  affine derivation `HasAffineType`, so all contractions live at depth 0).
-- `IsEAL1Typable` and `PolyTimeLambdaEval_EAL1`.
+`HasAffineType` (`EAL₀`), `HasEAL1Type` and `IsEAL1Typable` (`EAL₁`) live in
+`Defs/Fragments.lean`; `LambdaEval_BetaPolyEAL1` in `Defs/Conjectures.lean`. This file defines
+`IsAffineTypable` and proves:
 - Inclusions `EAL₀ ⊆ EAL₁ ⊆ EAL ⊆ STLC ⊆ SN-Closed`.
 - Verified prefix-free decoding `Term.decode`, `Term.decode_encode`, and polynomial length
   bounds for `Term.encode` on closed terms.
@@ -19,64 +17,9 @@ namespace LambdaEval
 
 /-! ### `EAL₀` (Pure Affine) and `EAL₁` (Box-Depth ≤ 1) -/
 
-/-- Embed a bang-free simple type into `EALType`. -/
-def SimpleType.toEAL : SimpleType → EALType
-  | .base n  => .base n
-  | .arr a b => .arr a.toEAL b.toEAL
-
-/-- Pure affine Curry-style type assignment (`EAL₀`):
-`var`, `lam`, `app` with disjoint contexts, and `struct` with injective renaming
-(weakening + exchange, zero contraction). -/
-inductive HasAffineType : List SimpleType → Term → SimpleType → Prop where
-  | var (A : SimpleType) :
-      HasAffineType [A] (.var 0) A
-  | lam {Γ : List SimpleType} {b : Term} {A B : SimpleType} :
-      HasAffineType (A :: Γ) b B →
-      HasAffineType Γ (.lam b) (.arr A B)
-  | app {Γ₁ Γ₂ : List SimpleType} {f a : Term} {A B : SimpleType} :
-      HasAffineType Γ₁ f (.arr A B) →
-      HasAffineType Γ₂ a A →
-      HasAffineType (Γ₁ ++ Γ₂) (.app f (a.shift Γ₁.length 0)) B
-  | struct {Γ Δ : List SimpleType} {t : Term} {B : SimpleType} (ρ : Nat → Nat) :
-      HasAffineType Γ t B →
-      (∀ i A, Γ[i]? = some A → Δ[ρ i]? = some A) →
-      (∀ i j, i < Γ.length → j < Γ.length → ρ i = ρ j → i = j) →
-      HasAffineType Δ (t.rename ρ) B
-
-/-- Box-depth ≤ 1 propositional EAL (`EAL₁`):
-every `prom` box wraps a pure affine derivation (`HasAffineType`), so no `prom` is nested
-inside another `prom` and no contraction occurs inside any `prom`. -/
-inductive HasEAL1Type : List EALType → Term → EALType → Prop where
-  | var (A : EALType) :
-      HasEAL1Type [A] (.var 0) A
-  | lam {Γ : List EALType} {b : Term} {A B : EALType} :
-      HasEAL1Type (A :: Γ) b B →
-      HasEAL1Type Γ (.lam b) (.arr A B)
-  | app {Γ₁ Γ₂ : List EALType} {f a : Term} {A B : EALType} :
-      HasEAL1Type Γ₁ f (.arr A B) →
-      HasEAL1Type Γ₂ a A →
-      HasEAL1Type (Γ₁ ++ Γ₂) (.app f (a.shift Γ₁.length 0)) B
-  | prom {Γ : List SimpleType} {t : Term} {B : SimpleType} :
-      HasAffineType Γ t B →
-      HasEAL1Type (Γ.map fun A => .bang A.toEAL) t (.bang B.toEAL)
-  | struct {Γ Δ : List EALType} {t : Term} {B : EALType} (ρ : Nat → Nat) :
-      HasEAL1Type Γ t B →
-      (∀ i A, Γ[i]? = some A → Δ[ρ i]? = some A) →
-      (∀ i j, i < Γ.length → j < Γ.length → ρ i = ρ j → i ≠ j →
-        ∃ A, Γ[i]? = some (.bang A)) →
-      HasEAL1Type Δ (t.rename ρ) B
-
 /-- A closed λ-term is affine-typable (`EAL₀`). -/
 def IsAffineTypable (t : Term) : Prop :=
   ∃ A : SimpleType, HasAffineType [] t A
-
-/-- A closed λ-term is box-depth ≤ 1 EAL-typable (`EAL₁`). -/
-def IsEAL1Typable (t : Term) : Prop :=
-  ∃ A : EALType, HasEAL1Type [] t A
-
-/-- Polynomial-time full β-normalization on `EAL₁`-typable terms. -/
-def PolyTimeLambdaEval_EAL1 : Prop :=
-  PolyTimeLambdaEvalOn IsEAL1Typable
 
 /-! ### Inclusions `EAL₀ ⊆ EAL₁ ⊆ EAL` -/
 
@@ -160,9 +103,9 @@ theorem IsEAL1Typable.toSTLC {t : Term} (h : IsEAL1Typable t) : IsSTLCTypable t 
 theorem IsEAL1Typable.toSNClosed {t : Term} (h : IsEAL1Typable t) : IsSNClosed t :=
   h.toSTLC.toSNClosed
 
-theorem polyTimeLambdaEval_EAL_imp_EAL1 :
-    PolyTimeLambdaEval_EAL → PolyTimeLambdaEval_EAL1 :=
-  polyTimeLambdaEvalOn_mono fun _ h => h.toEAL
+theorem lambdaEval_BetaPolyEAL_imp_BetaPolyEAL1 :
+    LambdaEval_BetaPolyEAL → LambdaEval_BetaPolyEAL1 := fun ⟨p, h⟩ =>
+  ⟨p, lambdaEvalWithin_mono (inf_le_inf_right _ (Bound.fragment_mono fun _ h => h.toEAL)) h⟩
 
 /-! ### Prefix-Free Term Decoding & Encoding Size Bounds -/
 

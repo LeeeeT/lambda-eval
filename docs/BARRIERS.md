@@ -1,6 +1,6 @@
 # Propositional EAL Barrier & Counterexample Families
 
-This document records the concrete propositional-EAL term families discovered while attacking `eal_pos` (`PolyTimeLambdaEval_EAL`), along with their exact typings, box depths, `|t| + L_min + |nf|` bounds, and which evaluation strategies they refute.
+This document records the concrete propositional-EAL term families discovered while attacking `LambdaEval_BetaPolyEAL`, along with their exact typings, box depths, `|t| + L_min + |nf|` bounds, and which evaluation strategies they refute.
 
 ## Building Blocks
 

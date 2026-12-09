@@ -5,7 +5,7 @@ import LambdaEval.Proofs.EAL1.FindRedexBound
 
 Proves the complete Milestone M4 theorem (`evalTerm_eal1_poly` and `eal1_needed_trace`):
 for every closed `EAL₁`-typable λ-term `t` normalizing in `L` β-steps to normal form `nf`
-(`NormalizesIn L t nf`), with `K := 2 * t.size + 1` and `M := L + nf.size`:
+(`NormalizesIn BetaStep L t nf`), with `K := 2 * t.size + 1` and `M := L + nf.size`:
 
 1. **`eal1_needed_trace`:** `Net.termToNet t` executes a needed-reduction trace `NeededTrace`
    to a needed-normal net `g_f` with:
@@ -116,7 +116,7 @@ Every reachable `EAL1State` along the needed reduction from `termToNet t` termin
 every walk depth `≤ (2 * K + 1) * M`, and yielding a final needed-normal net `g_f` whose
 `readback rbFuel` equals `some nf` for all `rbFuel ≥ (2 * K + 1) * nf.size`. -/
 private theorem eal1_trace_aux {L K : Nat} {t nf : Term}
-    (hnorm : NormalizesIn L t nf) :
+    (hnorm : NormalizesIn BetaStep L t nf) :
     ∀ (fuel : Nat) {g : Net} {d dp : NodeId → Bool} {ty : Endpoint → PortType}
       {color : NodeId → Nat} {wlab : Endpoint → Label}
       {u : LTerm} {Done ls : List Label} {B Ψ maxSize : Nat},
@@ -274,7 +274,7 @@ reduction from `Net.termToNet t` reaches a needed-normal net `g_f` in `n ≤ eal
 steps, with every intermediate net of size `≤ eal1SizeBound`, every redex search of depth
 `≤ eal1WalkBound`, and final `readback rbFuel = some nf` for all `rbFuel ≥ eal1ReadbackBound`. -/
 theorem eal1_needed_trace {L : Nat} {t nf : Term}
-    (heal : IsEAL1Typable t) (hnorm : NormalizesIn L t nf) :
+    (heal : IsEAL1Typable t) (hnorm : NormalizesIn BetaStep L t nf) :
     ∃ n g_f,
       n ≤ eal1StepBound t.size L nf.size ∧
       NeededTrace (Net.termToNet t) n
@@ -338,7 +338,7 @@ For every `EAL₁`-typable term `t` normalizing in `L` β-steps to `nf`,
 `Net.evalTerm t steps walkFuel rbFuel = some nf` whenever the fuels meet the explicit
 polynomial bounds. -/
 theorem evalTerm_eal1_poly {L : Nat} {t nf : Term}
-    (heal : IsEAL1Typable t) (hnorm : NormalizesIn L t nf)
+    (heal : IsEAL1Typable t) (hnorm : NormalizesIn BetaStep L t nf)
     {steps walkFuel rbFuel : Nat}
     (hsteps : eal1StepBound t.size L nf.size ≤ steps)
     (hwalk : eal1WalkBound t.size L nf.size ≤ walkFuel)

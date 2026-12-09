@@ -4,10 +4,10 @@ import LambdaEval.Proofs.StrongNormalization
 /-!
 # Church–Rosser (Confluence) of Full β-Reduction
 
-Proves confluence of `BetaStep` / `BetaSteps` via Takahashi's complete development
+Proves confluence of full β-reduction (`StepsIn BetaStep`) via Takahashi's complete development
 (`completeDev`) for parallel β-reduction (`ParStep`), yielding uniqueness of β-normal forms:
 
-  `BetaSteps L₁ t nf₁ → IsNormal nf₁ → BetaSteps L₂ t nf₂ → IsNormal nf₂ → nf₁ = nf₂`.
+  `NormalizesIn BetaStep L₁ t nf₁ → NormalizesIn BetaStep L₂ t nf₂ → nf₁ = nf₂`.
 -/
 
 namespace LambdaEval
@@ -379,85 +379,80 @@ theorem ParSteps.confluence {t t₁ t₂ : Term} (h₁ : ParSteps t t₁) (h₂ 
     obtain ⟨t₃, h₃₁, h₃₂⟩ := ih hu₁
     exact ⟨t₃, h₃₁, .step hu₂ h₃₂⟩
 
-/-! ### Bridging `BetaSteps` and `ParSteps` → Uniqueness of Normal Forms -/
+/-! ### Generic `StepsIn` lemmas -/
 
-theorem BetaSteps.trans {L₁ L₂ : Nat} {t₁ t₂ t₃ : Term}
-    (h₁ : BetaSteps L₁ t₁ t₂) (h₂ : BetaSteps L₂ t₂ t₃) :
-    BetaSteps (L₁ + L₂) t₁ t₃ := by
+theorem StepsIn.trans {R : Term → Term → Prop} {L₁ L₂ : Nat} {t₁ t₂ t₃ : Term}
+    (h₁ : StepsIn R L₁ t₁ t₂) (h₂ : StepsIn R L₂ t₂ t₃) :
+    StepsIn R (L₁ + L₂) t₁ t₃ := by
   induction h₁ with
   | refl _ => simpa using h₂
   | @step L a b c hab _ ih =>
-    have h := BetaSteps.step hab (ih h₂)
+    have h := StepsIn.step hab (ih h₂)
     have heq : L + L₂ + 1 = L + 1 + L₂ := by omega
     rwa [heq] at h
 
-theorem BetaSteps.lam {L : Nat} {b b' : Term} (h : BetaSteps L b b') :
-    BetaSteps L (.lam b) (.lam b') := by
+/-- Transport a reduction sequence along a map that sends `R`-steps to `R'`-steps
+(e.g. a congruence like `.lam`, or `id` with a sub-relation). -/
+theorem StepsIn.map {R R' : Term → Term → Prop} (f : Term → Term)
+    (hf : ∀ {a b}, R a b → R' (f a) (f b)) {L : Nat} {t t' : Term}
+    (h : StepsIn R L t t') : StepsIn R' L (f t) (f t') := by
   induction h with
   | refl _ => exact .refl _
-  | step hs _ ih => exact .step (.lam hs) ih
+  | step hs _ ih => exact .step (hf hs) ih
 
-theorem BetaSteps.appL {L : Nat} {f f' a : Term} (h : BetaSteps L f f') :
-    BetaSteps L (.app f a) (.app f' a) := by
-  induction h with
-  | refl _ => exact .refl _
-  | step hs _ ih => exact .step (.appL hs) ih
+/-! ### Bridging `StepsIn BetaStep` and `ParSteps` → Uniqueness of Normal Forms -/
 
-theorem BetaSteps.appR {L : Nat} {f a a' : Term} (h : BetaSteps L a a') :
-    BetaSteps L (.app f a) (.app f a') := by
-  induction h with
-  | refl _ => exact .refl _
-  | step hs _ ih => exact .step (.appR hs) ih
-
-theorem BetaSteps.toParSteps {L : Nat} {t t' : Term} (h : BetaSteps L t t') :
+theorem StepsIn.toParSteps {L : Nat} {t t' : Term} (h : StepsIn BetaStep L t t') :
     ParSteps t t' := by
   induction h with
   | refl _ => exact .refl _
   | step hs _ ih => exact .step hs.toParStep ih
 
-theorem ParStep.toBetaSteps {t t' : Term} (h : ParStep t t') :
-    ∃ L, BetaSteps L t t' := by
+theorem ParStep.toStepsIn {t t' : Term} (h : ParStep t t') :
+    ∃ L, StepsIn BetaStep L t t' := by
   induction h with
   | var n => exact ⟨0, .refl _⟩
   | lam _ ih =>
     obtain ⟨L, hL⟩ := ih
-    exact ⟨L, hL.lam⟩
-  | app _ _ ihf iha =>
+    exact ⟨L, hL.map .lam .lam⟩
+  | @app f f' a a' _ _ ihf iha =>
     obtain ⟨Lf, hf⟩ := ihf
     obtain ⟨La, ha⟩ := iha
-    exact ⟨Lf + La, hf.appL.trans ha.appR⟩
+    exact ⟨Lf + La, (hf.map (.app · a) .appL).trans (ha.map (.app f' ·) .appR)⟩
   | @beta b b' a a' _ _ ihb iha =>
     obtain ⟨Lb, hb⟩ := ihb
     obtain ⟨La, ha⟩ := iha
-    exact ⟨Lb + La + 1, (hb.lam.appL.trans ha.appR).trans (.step (.beta b' a') (.refl _))⟩
+    have hb' := (hb.map Term.lam BetaStep.lam).map (.app · a) BetaStep.appL
+    have ha' := ha.map (.app (.lam b') ·) BetaStep.appR
+    exact ⟨Lb + La + 1, (hb'.trans ha').trans (.step (.beta b' a') (.refl _))⟩
 
-theorem ParSteps.toBetaSteps {t t' : Term} (h : ParSteps t t') :
-    ∃ L, BetaSteps L t t' := by
+theorem ParSteps.toStepsIn {t t' : Term} (h : ParSteps t t') :
+    ∃ L, StepsIn BetaStep L t t' := by
   induction h with
   | refl _ => exact ⟨0, .refl _⟩
   | step hs _ ih =>
-    obtain ⟨L₁, h₁⟩ := hs.toBetaSteps
+    obtain ⟨L₁, h₁⟩ := hs.toStepsIn
     obtain ⟨L₂, h₂⟩ := ih
     exact ⟨L₁ + L₂, h₁.trans h₂⟩
 
 /-- Full β-reduction is confluent (Church–Rosser). -/
-theorem BetaSteps.confluence {L₁ L₂ : Nat} {t t₁ t₂ : Term}
-    (h₁ : BetaSteps L₁ t t₁) (h₂ : BetaSteps L₂ t t₂) :
-    ∃ (t₃ : Term) (M₁ M₂ : Nat), BetaSteps M₁ t₁ t₃ ∧ BetaSteps M₂ t₂ t₃ := by
+theorem StepsIn.confluence {L₁ L₂ : Nat} {t t₁ t₂ : Term}
+    (h₁ : StepsIn BetaStep L₁ t t₁) (h₂ : StepsIn BetaStep L₂ t t₂) :
+    ∃ (t₃ : Term) (M₁ M₂ : Nat), StepsIn BetaStep M₁ t₁ t₃ ∧ StepsIn BetaStep M₂ t₂ t₃ := by
   obtain ⟨t₃, hp₁, hp₂⟩ := h₁.toParSteps.confluence h₂.toParSteps
-  obtain ⟨M₁, hb₁⟩ := hp₁.toBetaSteps
-  obtain ⟨M₂, hb₂⟩ := hp₂.toBetaSteps
+  obtain ⟨M₁, hb₁⟩ := hp₁.toStepsIn
+  obtain ⟨M₂, hb₂⟩ := hp₂.toStepsIn
   exact ⟨t₃, M₁, M₂, hb₁, hb₂⟩
 
-theorem BetaSteps.eq_of_isNormal {L : Nat} {t t' : Term}
-    (h : BetaSteps L t t') (hn : IsNormal t) : t = t' := by
+theorem StepsIn.eq_of_isNormal {L : Nat} {t t' : Term}
+    (h : StepsIn BetaStep L t t') (hn : IsNormal t) : t = t' := by
   cases h with
   | refl _ => rfl
   | step hs _ => exact absurd hs (hn _)
 
 /-- Uniqueness of full β-normal forms. -/
 theorem normalForm_unique {L₁ L₂ : Nat} {t nf₁ nf₂ : Term}
-    (h₁ : NormalizesIn L₁ t nf₁) (h₂ : NormalizesIn L₂ t nf₂) :
+    (h₁ : NormalizesIn BetaStep L₁ t nf₁) (h₂ : NormalizesIn BetaStep L₂ t nf₂) :
     nf₁ = nf₂ := by
   obtain ⟨t₃, M₁, M₂, hb₁, hb₂⟩ := h₁.1.confluence h₂.1
   have e₁ := hb₁.eq_of_isNormal h₁.2

@@ -1,7 +1,7 @@
-# Proof Plan: `PolyTimeLambdaEval_EAL1`
+# Proof Plan: `LambdaEval_BetaPolyEAL1`
 
 Target theorem:
-$$\text{PolyTimeLambdaEval\_EAL1} \;:\equiv\; \text{PolyTimeLambdaEvalOn}\;\text{IsEAL1Typable}$$
+$$\text{LambdaEval_BetaPolySNClosed\_EAL1} \;:\equiv\; \exists p,\; \text{LambdaEvalWithin}\;(\text{Bound.fragment}\;\text{IsEAL1Typable} \sqcap \text{Bound.poly}\;(\text{Metric.reductionCost}\;\text{BetaStep})\;p)$$
 i.e., there exist a Mathlib `FinTM2` machine `M : BinaryTM` and a polynomial `p : Polynomial ℕ` such that for every closed `EAL₁`-typable λ-term `t` normalizing to `nf` in `L` full β-steps, `M` evaluates `t.encode` to `nf.encode` within `p.eval (t.size + L + nf.size)` steps.
 
 ---
@@ -54,7 +54,7 @@ To keep the formalization modular, checkable, and scalable, we split the proof i
 
 ### Layer C — Soundness & Polynomial Step Bound on `EAL₁` (`Proofs/EAL1/Correctness.lean` & `Proofs/EAL1/Complexity.lean`)
 *Critical mathematical check before writing Lean:*
-We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn L t nf`:
+We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn BetaStep L t nf`:
 1. **Soundness (`evalNet_sound`):**
    - **Typed Net Invariant (`WellTypedEAL1Net`):** Every wire carries an `EALType` (or `SimpleType` at depth 1) with polarity (`+`/`-`) and box-depth `∈ {0, 1}`, such that:
      - All `Δ` nodes have depth `0` and bang type `!B.toEAL`.
@@ -76,7 +76,7 @@ We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn L
   - Proving `MemoryMachine → FinTM2` ONCE gives us a reusable bridge: any concrete `MemoryMachine` running in `T` steps with total memory size `≤ S` compiles to a `BinaryTM` halting in `O(T · S)` `FinTM2` steps!
 - Implement `decodeTerm`, `termToNet`, `reduceNet`, `readback`, `encodeTerm` on `MemoryMachine`, prove exact functional equivalence to the Layer B/C Lean functions + polynomial step/space bounds, and compose with `MemoryMachine → FinTM2` to obtain:
   ```lean
-  theorem eal1_pos : PolyTimeLambdaEvalOn IsEAL1Typable
+  theorem eal1_pos : LambdaEval_BetaPolyEAL1
   ```
 
 ---
@@ -93,8 +93,8 @@ We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn L
     2. `Proofs/EAL1/Net.lean` + `NetWF.lean`: concrete 6-rule net, `termToNet`, `findRedex`, `readback`, `WellFormed`, size bounds (`termToNet_size_le`, `stepPair_size_le`).
     3. `Proofs/EAL1/Diamond.lean`: 1-step diamond property up to node isomorphism → `needed_steps_le_any`.
     4. `Proofs/EAL1/TypedNet.lean`: `EAL₁` depth-0/depth-1 + fan-color distinctness invariant (`maxStack ≤ |t|`), `ReadbackIn` invariance for non-β rules, parallel-β simulation for `@`-`λ`.
-    5. `Proofs/EAL1/Complexity.lean`: simulate any `BetaSteps L t nf` in `O(|t| · (|t| + L + |nf|))` net steps → by Diamond, `reduceNeeded` takes `≤ O(|t| · (|t| + L + |nf|))` steps and `readback` returns `nf`.
-    6. `Proofs/TM/` + `Proofs/EAL1/Main.lean`: reusable `MemoryMachine → FinTM2` polytime compiler and final `eal1_pos : PolyTimeLambdaEvalOn IsEAL1Typable`.
+    5. `Proofs/EAL1/Complexity.lean`: simulate any `StepsIn BetaStep L t nf` in `O(|t| · (|t| + L + |nf|))` net steps → by Diamond, `reduceNeeded` takes `≤ O(|t| · (|t| + L + |nf|))` steps and `readback` returns `nf`.
+    6. `Proofs/TM/` + `Proofs/EAL1/Main.lean`: reusable `MemoryMachine → FinTM2` polytime compiler and final `eal1_pos : LambdaEval_BetaPolyEAL1`.
 - [x] **M3a:** Formalize unlabeled 6-rule interaction net, `termToNet`, `findRedex`, `readback`, and size bounds (`Net.lean`, `NetWF.lean` — builds cleanly, 0 `sorry`s).
 - [x] **M3b:** Prove `Confluence.lean` (Church–Rosser for `BetaStep`), `WellFormed` preservation in `NetStepWF.lean`, and full 6×6 1-step diamond + needed optimality (`stepPair_commute`, `residual_shorten`, `reduceNeeded_of_netSteps`) in `Diamond.lean` — all build cleanly, 0 `sorry`s!
 - [x] **M4:** Complete `EAL₁` soundness & polynomial needed-reduction complexity (**100% done, 0 `sorry`s, 0 axioms**):
@@ -104,4 +104,4 @@ We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn L
   - `FindRedexBound.lean`: `liveCount`, `LoFanHead`/`LoFanSum` (`Ψ ≤ K * u.loSize`, `Ψ' = Ψ` on `Δ-Δ`, `Ψ' < Ψ` on `Δ-λ`/`Δ-@`), and `EAL1State.findRedex_exists` (`depth ≤ (2 * K + 1) * u.loSize`).
   - `Complexity.lean`: `NeededTrace`, amortized potential `stepPot`, `eal1_needed_trace` (steps `≤ L + 2(L+1)KM + K`, max net size `≤ K + 4(L+1)KM`, walk depth `≤ (2K+1)M`, readback fuel `(2K+1)|nf|`), and `evalTerm_eal1_poly`.
 - [ ] **M5:** Build reusable `MemoryMachine → FinTM2` polynomial-time compiler (`Proofs/TM/`).
-- [ ] **M6:** Compile `EAL₁` evaluator to `BinaryTM` and prove `eal1_pos : PolyTimeLambdaEvalOn IsEAL1Typable` (`Proofs/EAL1/Main.lean`), 100% `sorry`-free!
+- [ ] **M6:** Compile `EAL₁` evaluator to `BinaryTM` and prove `eal1_pos : LambdaEval_BetaPolyEAL1` (`Proofs/EAL1/Main.lean`), 100% `sorry`-free!

@@ -17,7 +17,7 @@ of needed interaction-net reduction on `EAL₁`:
    `WellLabeled (β :: Done)` and guarantees `β ∉ Done` (Lévy uniqueness / linearity!).
 4. Main corollaries:
    - `lfull_needed_count_le`: any sequence of `B` leftmost-outermost `lFullStep`s from
-     `freshLabel t` satisfies `B ≤ L` for every `NormalizesIn L t nf`.
+     `freshLabel t` satisfies `B ≤ L` for every `NormalizesIn BetaStep L t nf`.
    - `loSize_le_of_lparSteps`: for every `WellLabeled Done u` with `LParSteps (· ∈ F) u n̂f`
      and normal `n̂f`, `u.loSize ≤ F.length + n̂f.erase.size`.
 -/
@@ -672,8 +672,8 @@ theorem lift_betaStep {u : LTerm} {t' : Term} (hb : BetaStep u.erase t') :
       exact ⟨β, .app l f a', .app l (.refl _ f) hstep, by simp [erase, hera, heq.1]⟩
     | _ => simp [erase] at heq
 
-/-- Lift `BetaSteps L u.erase t'` to `LParSteps (· ∈ F) u u'` with `F.length ≤ L`. -/
-theorem lift_betaSteps {L : Nat} {u : LTerm} {t' : Term} (hb : BetaSteps L u.erase t') :
+/-- Lift `StepsIn BetaStep L u.erase t'` to `LParSteps (· ∈ F) u u'` with `F.length ≤ L`. -/
+theorem lift_stepsIn {L : Nat} {u : LTerm} {t' : Term} (hb : StepsIn BetaStep L u.erase t') :
     ∃ (F : List Label) (u' : LTerm),
       F.length ≤ L ∧ LParSteps (· ∈ F) u u' ∧ u'.erase = t' := by
   generalize heq : u.erase = t at hb
@@ -1608,14 +1608,14 @@ private theorem nodup_length_le_of_subset {α : Type} [DecidableEq α] :
     omega
 
 /-- **Main Bound 1 (`lfull_needed_count_le`):**
-Given `NormalizesIn L t nf` and ANY sequence of `B` leftmost-outermost `lFullStep`s
+Given `NormalizesIn BetaStep L t nf` and ANY sequence of `B` leftmost-outermost `lFullStep`s
 starting from `freshLabel t` reaching `u`:
 1. `B ≤ L`,
 2. `WellLabeled` holds at `u` (with the `B` distinct labels `ls` contracted),
 3. `u` still reduces to the labeled normal form `n̂f` using only the `≤ L` labels in `F`,
 4. if `u.headRedexLabel = none`, then `u.erase = nf`! -/
 theorem lfull_needed_count_le {L B : Nat} {t nf : Term} {ls : List Label} {u : LTerm}
-    (hnorm : NormalizesIn L t nf)
+    (hnorm : NormalizesIn BetaStep L t nf)
     (hsteps : LNeededSteps B ls (freshLabel t) u) :
     B ≤ L ∧
     ∃ (F : List Label) (nfL : LTerm),
@@ -1625,8 +1625,8 @@ theorem lfull_needed_count_le {L B : Nat} {t nf : Term} {ls : List Label} {u : L
       nfL.headRedexLabel = none ∧
       WellLabeled ls.reverse u ∧
       (u.headRedexLabel = none → u.erase = nf) := by
-  have hb : BetaSteps L (freshLabel t).erase nf := by rw [freshLabel_erase]; exact hnorm.1
-  obtain ⟨F, nfL, hFlen, hparF, hnf_erase⟩ := lift_betaSteps hb
+  have hb : StepsIn BetaStep L (freshLabel t).erase nf := by rw [freshLabel_erase]; exact hnorm.1
+  obtain ⟨F, nfL, hFlen, hparF, hnf_erase⟩ := lift_stepsIn hb
   have hnf_norm : nfL.headRedexLabel = none :=
     headRedexLabel_none_of_isNormal (by rw [hnf_erase]; exact hnorm.2)
   -- Track `WellLabeled`, `LParSteps (· ∈ F) u nfL`, `ls.Nodup`, and `∀ α ∈ ls, α ∈ F` along `hsteps`!
