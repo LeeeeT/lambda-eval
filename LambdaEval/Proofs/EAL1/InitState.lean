@@ -5,7 +5,7 @@ import LambdaEval.Proofs.EAL1.Compile
 
 Defines the complete ghost invariant `EAL1State` preserved by all 4 needed interaction-net
 rules (`stepFanLam`, `stepFanApp`, `stepFanFan`, `stepAppLam`) in `Simulation.lean`, and
-proves that compiling any closed `EAL₁`-typable λ-term `t` (`HasEAL1Type [] t A`) produces
+proves that compiling any closed `EAL₁`-typable λ-term `t` (`HasAffineBoxType [] t A`) produces
 an initial `EAL1State` on `Net.termToNet t` with `K := (Net.termToNet t).size ≤ 2 * t.size + 1`,
 `fanDir := fun _ => true`, `color := id`, `u := freshLabel t`, and `Done := []`.
 -/
@@ -2807,10 +2807,10 @@ private theorem init_d1_or_exited {g : Net} {dp : NodeId → Bool} {ty : Endpoin
         (inFn₀ := inFn) hWF hfan_d0 hd1_nf htgt hx (RBSub.fan_prin_true .refl hk hp hc))
 
 /-- **Main Compilation Theorem for `M4`:**
-Every closed `EAL₁`-typable λ-term `t` (`HasEAL1Type [] t A`) compiles to an `EAL1State` on
+Every closed `EAL₁`-typable λ-term `t` (`HasAffineBoxType [] t A`) compiles to an `EAL1State` on
 `Net.termToNet t` with `K := (Net.termToNet t).size ≤ 2 * t.size + 1`, `u := LTerm.freshLabel t`,
 and `Done := []`. -/
-theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasEAL1Type [] t A) :
+theorem termToNet_eal1_state {t : Term} {A : EALType} (heal : HasAffineBoxType [] t A) :
     ∃ K d dp ty color wlab,
       K ≤ 2 * t.size + 1 ∧
       EAL1State (termToNet t) K d dp ty color wlab (LTerm.freshLabel t) [] := by

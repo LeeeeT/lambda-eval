@@ -1,3 +1,4 @@
+import Mathlib.Data.ENat.Monoid
 import LambdaEval.Defs
 import LambdaEval.Proofs.StrongNormalization
 
@@ -60,15 +61,15 @@ theorem HasSimpleType.weaken_append {Γ Δ : List SimpleType} {t : Term} {A : Si
   rwa [Term.rename_id] at h
 
 /-- Every propositional EAL typing derivation erases `!` to a valid STLC typing derivation. -/
-theorem HasEALType.toSTLC {Γ : List EALType} {t : Term} {A : EALType}
-    (h : HasEALType Γ t A) :
+theorem HasEALType.toSTLC {d : ℕ∞} {Γ : List EALType} {t : Term} {A : EALType}
+    (h : HasEALType d Γ t A) :
     HasSimpleType (Γ.map EALType.erase) t A.erase := by
   induction h with
   | var A =>
     exact .var rfl
   | lam _ ih =>
     exact .lam ih
-  | @app Γ₁ Γ₂ f a A B _ _ ihf iha =>
+  | @app _ Γ₁ Γ₂ f a A B _ _ ihf iha =>
     rw [List.map_append]
     apply HasSimpleType.app (A := A.erase)
     · exact ihf.weaken_append
@@ -80,10 +81,10 @@ theorem HasEALType.toSTLC {Γ : List EALType} {t : Term} {A : EALType}
       have : n + Γ₁.length - (Γ₁.map EALType.erase).length = n := by omega
       rw [this]
       exact hn
-  | @prom Γ t B _ ih =>
+  | @prom _ Γ t B _ ih =>
     have hcomp : EALType.erase ∘ EALType.bang = EALType.erase := rfl
     simpa [List.map_map, hcomp, EALType.erase] using ih
-  | @struct Γ Δ t B ρ _ htype _ ih =>
+  | @struct _ Γ Δ t B ρ _ htype _ ih =>
     apply ih.rename ρ
     intro n C hn
     rw [List.getElem?_map] at hn
@@ -96,9 +97,35 @@ theorem HasEALType.toSTLC {Γ : List EALType} {t : Term} {A : EALType}
       rfl
 
 /-- Every propositional EAL-typable term is STLC-typable. -/
-theorem IsEALTypable.toSTLC {t : Term} (h : IsEALTypable t) : IsSTLCTypable t :=
+theorem IsEALTypable.toSTLC {d : ℕ∞} {t : Term} (h : IsEALTypable d t) : IsSTLCTypable t :=
   let ⟨A, hA⟩ := h
   ⟨A.erase, hA.toSTLC⟩
+
+/-- A derivation of box depth at most `d` has box depth at most any `d' ≥ d`. -/
+theorem HasEALType.mono {d d' : ℕ∞} {Γ : List EALType} {t : Term} {A : EALType}
+    (h : HasEALType d Γ t A) (hle : d ≤ d') : HasEALType d' Γ t A := by
+  induction h generalizing d' with
+  | var A => exact .var A
+  | lam _ ih => exact .lam (ih hle)
+  | app _ _ ihf iha => exact .app (ihf hle) (iha hle)
+  | @prom d Γ t B _ ih =>
+    obtain ⟨e, rfl, he⟩ : ∃ e, d' = e + 1 ∧ d ≤ e := by
+      cases d' using ENat.recTopCoe with
+      | top => exact ⟨⊤, rfl, le_top⟩
+      | coe n =>
+        cases n with
+        | zero =>
+          exact absurd ((le_add_self : (1 : ℕ∞) ≤ d + 1).trans hle) (by simp)
+        | succ n =>
+          refine ⟨n, by push_cast; rfl, ?_⟩
+          exact (ENat.add_le_add_iff_right ENat.one_ne_top).1 hle
+    exact .prom (ih he)
+  | struct ρ _ htype hcontr ih => exact .struct ρ (ih hle) htype hcontr
+
+theorem IsEALTypable.mono {d d' : ℕ∞} {t : Term} (h : IsEALTypable d t) (hle : d ≤ d') :
+    IsEALTypable d' t :=
+  let ⟨A, hA⟩ := h
+  ⟨A, hA.mono hle⟩
 
 /-! ### Conjecture hierarchy: Full LC (SN) → STLC → EAL -/
 

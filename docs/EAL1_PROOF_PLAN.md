@@ -1,24 +1,26 @@
 # Proof Plan: `LambdaEval_BetaPolyEAL1`
 
 Target theorem:
-$$\text{LambdaEval_BetaPolySNClosed\_EAL1} \;:\equiv\; \exists p,\; \text{LambdaEvalWithin}\;(\text{Bound.fragment}\;\text{IsEAL1Typable} \sqcap \text{Bound.poly}\;(\text{Metric.reductionCost}\;\text{BetaStep})\;p)$$
+$$\text{LambdaEval\_BetaPolyEAL1} \;:\equiv\; \exists p,\; \text{LambdaEvalWithin}\;(\text{Bound.fragment}\;(\text{IsEALTypable}\;1) \sqcap \text{Bound.poly}\;(\text{Metric.reductionCost}\;\text{BetaStep})\;p)$$
 i.e., there exist a Mathlib `FinTM2` machine `M : BinaryTM` and a polynomial `p : Polynomial ℕ` such that for every closed `EAL₁`-typable λ-term `t` normalizing to `nf` in `L` full β-steps, `M` evaluates `t.encode` to `nf.encode` within `p.eval (t.size + L + nf.size)` steps.
+
+> **Fragment gap.** `IsEALTypable 1` (standard box depth ≤ 1, defined in `Defs/Fragments.lean`) allows contraction of `!`-typed variables inside boxes. The plan and the development below were written for the stricter `IsAffineBoxTypable` (every box wraps a pure affine derivation), defined in `Proofs/EAL1/Defs.lean` and included in `IsEALTypable 1` by `IsAffineBoxTypable.toEAL`. Closing `LambdaEval_BetaPolyEAL1` additionally requires handling contraction inside boxes.
 
 ---
 
 ## 1. Definition of `EAL₀` (Affine) and `EAL₁` (Box-Depth ≤ 1)
 
-We add to `LambdaEval/Defs/Fragments.lean` (or a dedicated `LambdaEval/Proofs/EAL1/Defs.lean` — keeping trusted `Defs/` untouched unless explicitly promoted; let's keep `Defs/` untouched and define `HasAffineType`, `HasEAL1Type`, `IsEAL1Typable` in `LambdaEval/Proofs/EAL1/Defs.lean` so core `Defs/` stays minimal and immutable!):
+We add to `LambdaEval/Defs/Fragments.lean` (or a dedicated `LambdaEval/Proofs/EAL1/Defs.lean` — keeping trusted `Defs/` untouched unless explicitly promoted; let's keep `Defs/` untouched and define `HasAffineType`, `HasAffineBoxType`, `IsAffineBoxTypable` in `LambdaEval/Proofs/EAL1/Defs.lean` so core `Defs/` stays minimal and immutable!):
 
 1. **`SimpleType.toEAL : SimpleType → EALType`** (bang-free embedding).
 2. **`HasAffineType : List SimpleType → Term → SimpleType → Prop`** (`EAL₀`):
    - `var`, `lam`, `app` (disjoint contexts `Γ₁ ++ Γ₂`), `struct` with `ρ` **injective** on `[0, Γ.length)` (weakening + exchange, **zero contraction**).
-3. **`HasEAL1Type : List EALType → Term → EALType → Prop`** (`EAL₁`):
+3. **`HasAffineBoxType : List EALType → Term → EALType → Prop`** (`EAL₁`):
    - `var`, `lam`, `app` (disjoint contexts),
-   - `prom`: from `HasAffineType Γ t B` to `HasEAL1Type (Γ.map (fun A => .bang A.toEAL)) t (.bang B.toEAL)`,
+   - `prom`: from `HasAffineType Γ t B` to `HasAffineBoxType (Γ.map (fun A => .bang A.toEAL)) t (.bang B.toEAL)`,
    - `struct`: weakening, exchange, and contraction restricted to `!A`.
-4. **`IsEAL1Typable (t : Term) : Prop := ∃ A, HasEAL1Type [] t A`**.
-5. **Hierarchy lemma:** `HasEAL1Type.toEAL : HasEAL1Type Γ t A → HasEALType Γ t A`, hence `IsEAL1Typable t → IsEALTypable t`.
+4. **`IsAffineBoxTypable (t : Term) : Prop := ∃ A, HasAffineBoxType [] t A`**.
+5. **Hierarchy lemma:** `HasAffineBoxType.toEAL : HasAffineBoxType Γ t A → HasEALType 1 Γ t A`, hence `IsAffineBoxTypable t → IsEALTypable 1 t`.
 
 ---
 
@@ -27,14 +29,14 @@ We add to `LambdaEval/Defs/Fragments.lean` (or a dedicated `LambdaEval/Proofs/EA
 To keep the formalization modular, checkable, and scalable, we split the proof into **four clean layers**, each 100% `sorry`-free before moving to the next:
 
 ### Layer A — `EAL₁` Typing & Structural Properties (`Proofs/EAL1/Defs.lean`)
-- Define `HasAffineType`, `HasEAL1Type`, `IsEAL1Typable`.
-- Prove `HasAffineType.toEAL`, `HasEAL1Type.toEAL`, `IsEAL1Typable.toEAL` (and hence `IsEAL1Typable.toSNClosed`).
+- Define `HasAffineType`, `HasAffineBoxType`, `IsAffineBoxTypable`.
+- Prove `HasAffineType.toEAL`, `HasAffineBoxType.toEAL`, `IsAffineBoxTypable.toEAL` (and hence `IsAffineBoxTypable.toSNClosed`).
 - Prove basic syntactic facts needed by the evaluator:
   - `Term.encode` injectivity + decoding (`decode (encode t) = some (t, [])`) and quadratic length bound `(encode t).length ≤ 2 * t.size * t.size + 3 * t.size` for closed `t`.
-- Verify key witness terms (`I`, `K`, `2`, `t_n`) are `IsEAL1Typable` (sanity check!).
+- Verify key witness terms (`I`, `K`, `2`, `t_n`) are `IsAffineBoxTypable` (sanity check!).
 
 ### Layer B — Unlabeled Interaction Net & Operational Semantics (`Proofs/EAL1/Net.lean`)
-- **Why no type inference is needed:** In `HasEAL1Type`, every contraction occurs at box depth `0` (`Δ_0`), and every `prom` box is pure affine (`HasAffineType`, zero `Δ`s). Thus every fan has level `0` — the translation `termToNet : Term → Net` takes ONLY the untyped closed term `t` and uses a single unlabeled fan constructor `Δ`!
+- **Why no type inference is needed:** In `HasAffineBoxType`, every contraction occurs at box depth `0` (`Δ_0`), and every `prom` box is pure affine (`HasAffineType`, zero `Δ`s). Thus every fan has level `0` — the translation `termToNet : Term → Net` takes ONLY the untyped closed term `t` and uses a single unlabeled fan constructor `Δ`!
 - **Graph representation (concrete, TM-friendly):**
   - Finite list/array of nodes (`lam`, `app`, `fan`, `era`, `root`, `dead`) indexed by `NodeId := Nat`, with explicit port pointers `(NodeId × Port)` (bijective symmetric edge wiring).
   - Direct translation `termToNet (t : Term) : Net` in `O(|t|)` nodes.
@@ -54,7 +56,7 @@ To keep the formalization modular, checkable, and scalable, we split the proof i
 
 ### Layer C — Soundness & Polynomial Step Bound on `EAL₁` (`Proofs/EAL1/Correctness.lean` & `Proofs/EAL1/Complexity.lean`)
 *Critical mathematical check before writing Lean:*
-We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn BetaStep L t nf`:
+We must prove **two** core theorems for `HasAffineBoxType [] t A` and `NormalizesIn BetaStep L t nf`:
 1. **Soundness (`evalNet_sound`):**
    - **Typed Net Invariant (`WellTypedEAL1Net`):** Every wire carries an `EALType` (or `SimpleType` at depth 1) with polarity (`+`/`-`) and box-depth `∈ {0, 1}`, such that:
      - All `Δ` nodes have depth `0` and bang type `!B.toEAL`.
@@ -83,7 +85,7 @@ We must prove **two** core theorems for `HasEAL1Type [] t A` and `NormalizesIn B
 
 ## 3. Milestone Checklist
 
-- [x] **M1:** Define `HasAffineType`, `HasEAL1Type`, `IsEAL1Typable`, prove `IsEAL1Typable → IsEALTypable` and `Term.encode` round-trip/size bounds (`LambdaEval/Proofs/EAL1/Defs.lean` — builds cleanly, 0 `sorry`s; verified witnesses `I`, `K`, `2`, `t_n`).
+- [x] **M1:** Define `HasAffineType`, `HasAffineBoxType`, `IsAffineBoxTypable`, prove `IsAffineBoxTypable → IsEALTypable 1` and `Term.encode` round-trip/size bounds (`LambdaEval/Proofs/EAL1/Defs.lean` — builds cleanly, 0 `sorry`s; verified witnesses `I`, `K`, `2`, `t_n`).
 - [x] **M2:** **Mathematical verification checkpoint & live stress test:**
   - Verified that even Shared HNF Call-by-Need fails on `EAL₁` (counterexample: `(2_1 (... (2_n F))) (λk. k c) I` with pure affine `F = λx. λk. k (x I)`), confirming unlabeled interaction nets are genuinely needed for `EAL₁`.
   - Discovered that **Rule 8 (dead-port GC on `Δ`) is NOT needed for `EAL₁`**! Pure 6-rule orthogonal unlabeled interaction nets (`@`-`λ`, `Δ`-`Δ`, `Δ`-`λ`, `Δ`-`@`, `ε`-`*`, `ε`-`ε`) have exact `readback` invariance on all 5 non-beta rules, exact 1-step diamond property, and needed head-spine reduction runs in `O(|t| · (|t| + L + |nf|))`.

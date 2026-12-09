@@ -274,7 +274,7 @@ reduction from `Net.termToNet t` reaches a needed-normal net `g_f` in `n ≤ eal
 steps, with every intermediate net of size `≤ eal1SizeBound`, every redex search of depth
 `≤ eal1WalkBound`, and final `readback rbFuel = some nf` for all `rbFuel ≥ eal1ReadbackBound`. -/
 theorem eal1_needed_trace {L : Nat} {t nf : Term}
-    (heal : IsEAL1Typable t) (hnorm : NormalizesIn BetaStep L t nf) :
+    (heal : IsAffineBoxTypable t) (hnorm : NormalizesIn BetaStep L t nf) :
     ∃ n g_f,
       n ≤ eal1StepBound t.size L nf.size ∧
       NeededTrace (Net.termToNet t) n
@@ -338,7 +338,7 @@ For every `EAL₁`-typable term `t` normalizing in `L` β-steps to `nf`,
 `Net.evalTerm t steps walkFuel rbFuel = some nf` whenever the fuels meet the explicit
 polynomial bounds. -/
 theorem evalTerm_eal1_poly {L : Nat} {t nf : Term}
-    (heal : IsEAL1Typable t) (hnorm : NormalizesIn BetaStep L t nf)
+    (heal : IsAffineBoxTypable t) (hnorm : NormalizesIn BetaStep L t nf)
     {steps walkFuel rbFuel : Nat}
     (hsteps : eal1StepBound t.size L nf.size ≤ steps)
     (hwalk : eal1WalkBound t.size L nf.size ≤ walkFuel)

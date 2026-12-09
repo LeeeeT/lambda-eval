@@ -16,12 +16,12 @@ All files in `LambdaEval/` (`Defs` + `Proofs`) are kept **100% `sorry`-free**. T
   - `Syntax.lean`: de Bruijn `Term`, `Term.size`, prefix-free unary `encodeNat` and binary `encode`.
   - `Reduction.lean`: `rename`, `shift`, `substBeta`, full `BetaStep`, leftmost-outermost `LOStep`, `IsNormal`, and, for any step relation `R`, `StepsIn R` and `NormalizesIn R`.
   - `TM.lean`: `BinaryTM := Turing.TM2ComputableAux Bool Bool`, `OutputsIn`.
-  - `Fragments.lean`: `Closed`, `StronglyNormalizing`, `IsSNClosed`, `IsSTLCTypable`, `IsEALTypable` (5-rule propositional Curry-style EAL), `HasAffineType` (`EAL₀`), `HasEAL1Type` and `IsEAL1Typable` (box-depth ≤ 1 EAL).
+  - `Fragments.lean`: `Closed`, `StronglyNormalizing`, `IsSNClosed`, `IsSTLCTypable`, `HasEALType d` / `IsEALTypable d` (5-rule propositional Curry-style EAL with box depth at most `d : ℕ∞`; `⊤` is full EAL, `1` is `EAL₁`).
   - `Bounds.lean`: `Bound := Term → Term → ℕ → Prop` (a set of requirements `(t, nf, n)`; `⊔` adds, `⊓` narrows), `LambdaEvalWithin b` (one machine outputs `nf` from `t` within `n` steps whenever `b t nf n`), `Bound.fragment S`, `Metric := Term → Term → ℕ → Prop` (measures of `(t, nf)`), `Metric.reductionCost R` (input encoding length + `R`-steps to `nf` + output encoding length, one measure per reduction), `Bound.poly m p` (`p x` for each measure `x`).
   - `Conjectures.lean`: nothing but the conjectures: `LambdaEval_BetaPolySNClosed`, `LambdaEval_BetaPolySTLC`, `LambdaEval_BetaPolyEAL`, `LambdaEval_BetaPolyEAL1` (`∃ p, LambdaEvalWithin (Bound.fragment S ⊓ Bound.poly (Metric.reductionCost BetaStep) p)`), and `LambdaEval_LOPoly` (`∃ p, LambdaEvalWithin (Bound.poly (Metric.reductionCost LOStep) p)`, proved as `lo_pos` in `Proofs/LO/Main.lean`).
 - **Verified proofs** ([LambdaEval/Proofs/](../LambdaEval/Proofs/)):
   - `StrongNormalization.lean`: Tait reducibility proof of `IsSTLCTypable.toSNClosed` (`sorry`-free).
-  - `Hierarchy.lean`: `IsEALTypable ⊆ IsSTLCTypable ⊆ IsSNClosed`, monotonicity of `LambdaEvalWithin` and `Bound.fragment_mono` (`sorry`-free).
+  - `Hierarchy.lean`: `IsEALTypable d ⊆ IsSTLCTypable ⊆ IsSNClosed`, depth monotonicity `HasEALType.mono`, monotonicity of `LambdaEvalWithin` and `Bound.fragment_mono` (`sorry`-free).
   - `CostModel.lean`: `Metric.reductionCost_mono` and `Bound.poly_mono`; both `LambdaEval_BetaPolySNClosed` and `LambdaEval_LOPoly` imply LO-costed evaluation on `IsSNClosed` (`sorry`-free).
   - `Confluence.lean`: Full Church–Rosser (`StepsIn.confluence`) and uniqueness of β-normal forms (`normalForm_unique`) via Takahashi parallel reduction (`sorry`-free).
   - `LO/Subst.lean`: parallel substitution `Term.inst` with composition laws; `substBeta` and `rename` as instances (`sorry`-free).
@@ -34,7 +34,7 @@ All files in `LambdaEval/` (`Defs` + `Proofs`) are kept **100% `sorry`-free**. T
   - `TM/Exec.lean`: big-step semantics `Stmt.Exec` for structured `FlatRAM` programs (sequencing, `ifZero`, loops with counted and measure-based rules) and `Stmt.Exec.toRuns`: any `n`-step run from the initial state fits in work bound `n(n+1)+n` (`sorry`-free).
   - `LO/RAM/*.lean`: the machine as a `FlatRAM` program (`RAM.program`: input bits in memory, environments as linked 4-cell records, argument stack and dump on two stacks, output streamed). `Rep` relates machine states to RAM states, and each machine step is one loop iteration costing `O(|t| + d + |o|)`, where `d` bounds binder depths by the output emitted so far (`RAM.sim_step`, `RAM.loop_sim`). Whole program: `RAM.program_exec`: if `NormalizesIn LOStep L t nf`, `program` on `t.encode` outputs exactly `nf.encode` within `500 (|t.encode| + L + |nf.encode| + 1)⁴` steps (`sorry`-free).
   - `LO/Main.lean`: `lo_pos : LambdaEval_LOPoly`, compiling `RAM.program` with `toBinaryTM`; the time is at most `200 · 500³ · (|t.encode| + L + |nf.encode| + 1)¹²` (`sorry`-free; axioms `propext`, `Classical.choice`, `Quot.sound`).
-  - `EAL1/Defs.lean`: `IsAffineTypable`, inclusions `EAL₀ ⊆ EAL₁ ⊆ EAL`, verified `Term.decode`/`decode_encode`, quadratic closed-term encoding length bound, and verified `EAL₁` witnesses (`I`, `K`, `2`, `iterTwo n`).
+  - `EAL1/Defs.lean`: the sub-fragment the `EAL₁` development handles: pure affine typing (`HasAffineType`, `IsAffineTypable`) and box depth ≤ 1 with affine boxes (`HasAffineBoxType`, `IsAffineBoxTypable`); inclusions `affine ⊆ IsEALTypable 0` and `affine boxes ⊆ IsEALTypable 1`, verified `Term.decode`/`decode_encode`, quadratic closed-term encoding length bound, and verified affine-box witnesses (`I`, `K`, `2`, `iterTwo n`).
   - `EAL1/Net.lean`, `EAL1/NetWF.lean`, `EAL1/NetStepWF.lean`: Unlabeled 6-rule interaction net, `termToNet`, needed `findRedex`/`reduceNeeded`, `readback`, `termToNet_wellFormed`, `stepPair_wellFormed` (all 6 rules), `reduceNeeded_wellFormed`, `stepPair_size_le`, and `termToNet_size_le` (`sorry`-free).
   - `EAL1/Diamond.lean`: `NetIso`, `StepSpec`, full 6×6 1-step diamond property (`stepPair_commute`), `FindRedexRel`/`FindRedexDepth`, residual shortening (`residual_shorten`), needed-normal `readback` invariance (`readback_netSteps_of_findRedex_none`), and needed optimality (`reduceNeeded_of_netSteps`) (`sorry`-free).
   - `EAL1/Labeled.lean`: Lévy labeled λ-calculus (`Label := List Letter`, `LTerm`), label-restricted parallel β-reduction (`LParStep`/`LParSteps`), direct commuting diamond & confluence (`LParSteps.confluence`), leftmost-outermost neededness (`headRedexLabel_mem_of_normalizes`), Lévy uniqueness (`WellLabeled.step_full`), needed `@`-`λ` bound (`lfull_needed_count_le`: `B ≤ L`), and LO-prefix size bound (`loSize_le_of_lparSteps`: `loSize ≤ L + |nf|`) (`sorry`-free).
@@ -44,13 +44,13 @@ All files in `LambdaEval/` (`Defs` + `Proofs`) are kept **100% `sorry`-free**. T
 ## Fragment Hierarchy & Attack Status
 
 ```
-Full LC (SN)  ──▶  STLC  ──▶  EAL (propositional)  ──▶  EAL₂ (depth ≤ 2)  ──▶  EAL₁ (depth ≤ 1)  ──▶  EAL₀ (affine)
+Full LC (SN)  ──▶  STLC  ──▶  EAL (propositional)  ──▶  EAL₂ (depth ≤ 2)  ──▶  EAL₁ (depth ≤ 1)  ──▶  EAL₁ with affine boxes  ──▶  pure affine
 ```
 
 | Fragment | Status | Notes |
 | :--- | :--- | :--- |
-| `EAL₀` (pure affine) | Trivial | Every β-step strictly shrinks term size (zero contractions). |
-| `EAL₁` (box depth ≤ 1) | **Active target** | Already captures `PSPACE` (`COUNT_n`) and exponentially separates `L_min` from both `L_LO` (`t_n`) and `L_CBV` (`K I COUNT_n`). Provable via pure 6-rule unlabeled interaction net + needed head-spine reduction; see [EAL1_PROOF_PLAN.md](./EAL1_PROOF_PLAN.md). |
+| Pure affine | Trivial | Every β-step strictly shrinks term size (zero contractions). |
+| `EAL₁` (box depth ≤ 1) | **Active target** | Already captures `PSPACE` (`COUNT_n`) and exponentially separates `L_min` from both `L_LO` (`t_n`) and `L_CBV` (`K I COUNT_n`). The development in `Proofs/EAL1/` (pure 6-rule unlabeled interaction net + needed head-spine reduction) covers only `IsAffineBoxTypable`: boxes with no contraction and no `!` inside. `IsEALTypable 1` also allows contraction of `!`-typed variables inside boxes, which is not handled yet. See [EAL1_PROOF_PLAN.md](./EAL1_PROOF_PLAN.md). |
 | `EAL₂` (box depth ≤ 2) | Open barrier | `Δ_0`-`Δ_1` fan-fan commutations create an adversarial trade-off (`X_C4`/`KILL_n` vs `W_n`) defeating all known local schedulers; see [BARRIERS.md](./BARRIERS.md). |
 | `EAL`, `STLC`, `Full LC` | Open | Conjectures stated in [Conjectures.lean](../LambdaEval/Defs/Conjectures.lean). |
 | `LO` (all terms, LO cost) | **Proved** (`lo_pos`) | Follows Accattoli–Dal Lago, but because the bound charges `|nf|`, a plain strong closure machine suffices (no useful sharing). Machine correctness with a cubic step bound (`LO.run_poly`), a verified `FlatRAM` implementation in quartic time (`LO.RAM.program_exec`), and compilation to `BinaryTM` (`Stmt.toBinaryTM_outputsIn`) give a degree-12 polynomial bound. |

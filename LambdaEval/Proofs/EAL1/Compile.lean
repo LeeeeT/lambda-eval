@@ -3,11 +3,11 @@ import LambdaEval.Proofs.EAL1.EAL1Net
 /-!
 # Compilation of `EAL₁`-Typable Terms to Typed, Labeled Interaction Nets
 
-Proves that for any closed `EAL₁`-typable λ-term `t` (`HasEAL1Type [] t A`), its
+Proves that for any closed `EAL₁`-typable λ-term `t` (`HasAffineBoxType [] t A`), its
 unlabeled interaction net `g₀ := Net.termToNet t` satisfies:
 1. `g₀.WellFormed` (from `NetWF.lean`) and `g₀.size ≤ 2 * t.size + 1`.
 2. `PolNet g₀ (fun _ => true)` (all fans are `fan+`, zero `era+`, zero `fan-`).
-3. `EAL1Typed g₀ (fun _ => true) dp ty` (depth-0/depth-1 typing from `HasEAL1Type [] t A`,
+3. `EAL1Typed g₀ (fun _ => true) dp ty` (depth-0/depth-1 typing from `HasAffineBoxType [] t A`,
    with zero depth-1 fans).
 4. `LReadbackIn` and all initial structural invariants for `Simulation.lean`.
 -/
@@ -256,8 +256,8 @@ theorem HasAffineType.closedAt {Γ : List SimpleType} {t : Term} {A : SimpleType
     have hΔ := htype i Γ[i] hget
     exact (List.getElem?_eq_some_iff.mp hΔ).1
 
-theorem HasEAL1Type.closedAt {Γ : List EALType} {t : Term} {A : EALType}
-    (h : HasEAL1Type Γ t A) : t.ClosedAt Γ.length := by
+theorem HasAffineBoxType.closedAt {Γ : List EALType} {t : Term} {A : EALType}
+    (h : HasAffineBoxType Γ t A) : t.ClosedAt Γ.length := by
   induction h with
   | var _ => simp [Term.ClosedAt]
   | lam _ ih => simpa [Term.ClosedAt] using ih
@@ -299,8 +299,8 @@ theorem HasAffineType.varOccs_le_one {Γ : List SimpleType} {t : Term} {A : Simp
       rw [Term.varOccs_rename_eq_zero_of_no_preimage ht.closedAt hno]
       exact Nat.zero_le 1
 
-theorem HasEAL1Type.varOccs_le_one_of_not_bang {Γ : List EALType} {t : Term} {A : EALType}
-    (h : HasEAL1Type Γ t A) :
+theorem HasAffineBoxType.varOccs_le_one_of_not_bang {Γ : List EALType} {t : Term} {A : EALType}
+    (h : HasAffineBoxType Γ t A) :
     ∀ k, (∀ X, Γ[k]? ≠ some (EALType.bang X)) → t.varOccs k ≤ 1 := by
   induction h with
   | var _ => intro k _; simp only [Term.varOccs]; split <;> omega
@@ -1851,7 +1851,7 @@ theorem buildTerm_typed_affine {Γ : List SimpleType} {t : Term} {S : SimpleType
       hp_nm hp_ne hoccs_ne hnd hWF hty hpar hp_nf hoccs_nf hoccs
 
 theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
-    (heal : HasEAL1Type Γ t A) :
+    (heal : HasAffineBoxType Γ t A) :
     ∀ {g : Net} {dp : NodeId → Bool} {ty : Endpoint → PortType}
       {parent : Endpoint} {occs : List (List Endpoint)} {extra : Endpoint → Prop}
       {ρ : Nat → Nat} {slotTy : Nat → PortType},
@@ -2226,7 +2226,7 @@ theorem buildTerm_typed_eal1 {Γ : List EALType} {t : Term} {A : EALType}
 
 /-- Every closed `EAL₁`-typable term compiles to an `EAL1Typed` net (with zero depth-1 fans and
 no fan wired to any depth-1 `lam`'s `aux1`). -/
-theorem termToNet_typed {t : Term} {A : EALType} (h : HasEAL1Type [] t A) :
+theorem termToNet_typed {t : Term} {A : EALType} (h : HasAffineBoxType [] t A) :
     ∃ dp ty, EAL1Typed (termToNet t) (fun _ => true) dp ty ∧
       (∀ f, f < (termToNet t).nodes.length → (termToNet t).kindOf f = .fan → dp f = false) ∧
       (∀ l, l < (termToNet t).nodes.length → (termToNet t).kindOf l = .lam → dp l = true →
