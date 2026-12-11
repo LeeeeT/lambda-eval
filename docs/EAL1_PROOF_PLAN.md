@@ -5,6 +5,8 @@ $$\text{LambdaEval\_BetaPolyEAL1} \;:\equiv\; \exists p,\; \text{LambdaEvalWithi
 i.e., there exist a Mathlib `FinTM2` machine `M : BinaryTM` and a polynomial `p : Polynomial ℕ` such that for every closed `EAL₁`-typable λ-term `t` normalizing to `nf` in `L` full β-steps, `M` evaluates `t.encode` to `nf.encode` within `p.eval (t.size + L + nf.size)` steps.
 
 > **Fragment gap.** `IsEALTypable 1` (standard box depth ≤ 1, defined in `Defs/Fragments.lean`) allows contraction of `!`-typed variables inside boxes. The plan and the development below were written for the stricter `IsAffineBoxTypable` (every box wraps a pure affine derivation), defined in `Proofs/EAL1/Defs.lean` and included in `IsEALTypable 1` by `IsAffineBoxTypable.toEAL`. Closing `LambdaEval_BetaPolyEAL1` additionally requires handling contraction inside boxes.
+>
+> **M1 result for standard depth 1 (executable prototype, 2026-12):** coloured fans (annihilate iff same origin, otherwise commute) plus Rule 8 GC are *correct* on all tests, but needed reduction is **exponential** on `B7_n` (`2^n − 1` `Δ_0`-`Δ_1` commutations with `L_min = O(n)`, `|nf| = 2`); see [BARRIERS.md](./BARRIERS.md). The interaction-net route below does not extend to `IsEALTypable 1` as is. Freezing different-colour fan pairs instead of commuting them makes reduction linear on `B7_n` but readback exponential, so no polynomial evaluator for standard depth 1 is known.
 
 ---
 
